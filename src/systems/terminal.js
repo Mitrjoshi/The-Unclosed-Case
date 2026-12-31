@@ -1,282 +1,89 @@
+import { ARCHIVE_FILES } from "../data/documents.js";
+import { recordContent } from "./evidencePanel.js";
+
 export class TerminalSystem {
-  constructor(player, saveManager, pointerLock, objectives) {
-    this.player = player;
-    this.saveManager = saveManager;
-    this.pointerLock = pointerLock;
+  constructor(state, objectives) {
+    this.state = state;
     this.objectives = objectives;
-
-    this.active = false;
-
-    this.authenticated = saveManager.get("terminalAuthenticated") || false;
-
     this.password = "04723";
-
     this.overlay = document.createElement("div");
     this.overlay.className = "terminal-overlay";
-
     document.body.appendChild(this.overlay);
   }
 
   open() {
-    if (this.active) return;
-
-    this.active = true;
-
-    // Reuse the document inspection gameplay state.
-    document.body.classList.add("game-inspecting");
-
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
-
-    if (this.player.controls.isLocked) {
-      this.player.controls.unlock();
-    }
-
-    this.overlay.classList.add("visible");
-
-    if (this.authenticated) {
-      this.renderDesktop();
-    } else {
-      this.renderLogin();
-
-      this.objectives.complete("accessTerminal", "findCredentials");
-    }
+    if (!this.state.open(this.overlay)) return;
+    this.objectives.record("terminalDiscovered");
+    if (this.objectives.has("terminalAuthenticated")) this.renderDesktop();
+    else this.renderLogin();
   }
 
   render(content) {
     this.overlay.innerHTML = `
-    <div class="terminal-container">
-
-      <div class="terminal-toolbar">
-        <span>DOI TERMINAL / 047</span>
-
-        <button
-          class="terminal-close"
-          type="button"
-          aria-label="Close terminal"
-        >
-          &times;
-        </button>
-      </div>
-
-      <div class="terminal-content">
-        ${content}
-      </div>
-
-    </div>
-  `;
-
-    this.overlay
-      .querySelector(".terminal-close")
-      .addEventListener("click", (event) => {
-        event.stopPropagation();
-
-        this.close();
-      });
+      <div class="terminal-container" role="dialog" aria-label="DOI terminal">
+        <div class="terminal-toolbar">
+          <span>DOI TERMINAL / FIELD OFFICE 2B</span>
+          <button class="terminal-close" type="button" aria-label="Close terminal">&times;</button>
+        </div>
+        <div class="terminal-content">${content}</div>
+      </div>`;
+    this.overlay.querySelector(".terminal-close").onclick = () => this.state.close(this.overlay);
   }
 
   renderLogin() {
     this.render(`
-    <div class="terminal-heading">
-      ACCESS RESTRICTED
-    </div>
-
-    <p>Enter password to continue.</p>
-
-    <form class="terminal-login">
-
-      <label for="terminal-password">
-        PASSWORD:
-      </label>
-
-      <input
-        id="terminal-password"
-        type="password"
-        autocomplete="off"
-        spellcheck="false"
-        maxlength="20"
-      />
-
-    </form>
-
-    <div class="terminal-status"></div>
-
-    <div class="terminal-muted">
-      Hint: Refer to the investigator's personal notes.
-    </div>
-
-    <div class="terminal-hint">
-      ENTER — SUBMIT
-    </div>
-  `);
-
-    const form = this.overlay.querySelector(".terminal-login");
+      <div class="terminal-heading">ACCESS RESTRICTED</div>
+      <form class="terminal-login">
+        <label for="terminal-password">PASSWORD:</label>
+        <input id="terminal-password" type="password" autocomplete="off"
+          spellcheck="false" inputmode="numeric" maxlength="20">
+      </form>
+      <div class="terminal-status" role="status"></div>
+      <div class="terminal-muted">Hint: Refer to the investigator’s personal records.</div>
+      <div class="terminal-hint">ENTER — SUBMIT</div>`);
 
     const input = this.overlay.querySelector("#terminal-password");
-
-    form.addEventListener("submit", (event) => {
+    const status = this.overlay.querySelector(".terminal-status");
+    this.overlay.querySelector("form").onsubmit = (event) => {
       event.preventDefault();
-
-      if (document.body.classList.contains("game-paused")) {
+      if (this.state.paused) return;
+      if (input.value.trim() !== this.password) {
+        status.textContent = "ACCESS DENIED — INVALID CREDENTIALS";
+        status.classList.add("error");
+        input.value = "";
+        input.focus();
         return;
       }
-
-      this.authenticate(input.value.trim());
-    });
-
-    input.focus({
-      preventScroll: true,
-    });
+      this.objectives.record("terminalAuthenticated");
+      this.renderDesktop();
+    };
+    input.focus({ preventScroll: true });
   }
 
-  authenticate(password) {
-    const status = this.overlay.querySelector(".terminal-status");
-
-    const input = this.overlay.querySelector("#terminal-password");
-
-    if (password !== this.password) {
-      status.textContent = "ACCESS DENIED — INVALID CREDENTIALS";
-
-      status.classList.add("error");
-
-      input.value = "";
-      input.focus();
-
-      return;
-    }
-
-    this.authenticated = true;
-
-    this.saveManager.set("terminalAuthenticated", true);
-
-    this.objectives.complete("findCredentials", "retrieveReport");
-
-    this.renderDesktop();
-  }
-
-  renderDesktop() {
+  renderDesktop(returnTo) {
     this.render(`
-    <div class="terminal-heading">
-      ACCESS GRANTED
-    </div>
-
-    <div class="terminal-muted">
-      LOCAL ARCHIVE / CASE 047
-    </div>
-
-    <div class="terminal-files">
-
-      <button data-file="report">
-        > UNFINISHED_REPORT.TXT
-      </button>
-
-      <button disabled>
-        > INVESTIGATION_LOG.TXT [CORRUPTED]
-      </button>
-
-      <button disabled>
-        > EVIDENCE_INDEX.DAT [UNAVAILABLE]
-      </button>
-
-    </div>
-  `);
-
-    this.overlay
-      .querySelector('[data-file="report"]')
-      .addEventListener("click", () => {
-        if (document.body.classList.contains("game-paused")) {
-          return;
-        }
-
-        this.renderReport();
-      });
-  }
-
-  renderReport() {
-    this.render(`
-      <div class="terminal-heading">
-        UNFINISHED_REPORT.TXT
-      </div>
-
-      <div class="terminal-muted">
-        CASE 047 / DRAFT / NOT SUBMITTED
-      </div>
-
-      <div class="terminal-divider"></div>
-
-      <div class="terminal-report">
-
-        <p>
-          The discrepancies identified during the
-          preliminary review are not consistent with
-          routine administrative errors.
-        </p>
-
-        <p>
-          Several original records have been replaced.
-          The dates recorded in the departmental archive
-          do not correspond with the physical evidence.
-        </p>
-
-        <p>
-          I have retained the original material separately.
-          It must not be returned to the archive until
-          the discrepancies have been independently verified.
-        </p>
-
-        <p>
-          Further details have been recorded on the
-          cassette retained in this office.
-        </p>
-
-        <p>
-          If this report remains unfinished, the next
-          investigator should—
-        </p>
-
-      </div>
-
-      <div class="terminal-warning">
-        [END OF FILE — UNEXPECTED TERMINATION]
-      </div>
-
-      <div class="terminal-divider"></div>
-
-      <button
-        class="terminal-back"
-        type="button"
-      >
-        &lt; RETURN TO ARCHIVE
-      </button>
-    `);
-
-    this.overlay
-      .querySelector(".terminal-back")
-      .addEventListener("click", () => {
-        this.renderDesktop();
-      });
-  }
-
-  close() {
-    if (!this.active) return;
-
-    if (document.body.classList.contains("game-paused")) {
-      return;
+      <div class="terminal-heading">ACCESS GRANTED</div>
+      <div class="terminal-muted">LOCAL ARCHIVE / WORKING DIRECTORY</div>
+      <div class="terminal-files">
+        ${ARCHIVE_FILES.map(({ id, title }) => `<button data-file="${id}">&gt; ${title}</button>`).join("")}
+        <button disabled>&gt; INVESTIGATION_LOG.TXT [CORRUPTED]</button>
+      </div>`);
+    for (const file of ARCHIVE_FILES) {
+      this.overlay.querySelector(`[data-file="${file.id}"]`).onclick = () => this.readFile(file);
     }
+    this.overlay.querySelector(returnTo ? `[data-file="${returnTo}"]` : "[data-file]").focus({ preventScroll: true });
+  }
 
-    document.body.classList.add("game-resuming");
-
-    this.active = false;
-
-    this.overlay.classList.remove("visible");
-
-    this.overlay.innerHTML = "";
-
-    document.body.classList.remove("game-inspecting");
-
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
-
-    this.pointerLock.capture();
+  readFile(file) {
+    this.objectives.record(file.fact, file.id);
+    this.render(`
+      <div class="terminal-heading">${file.title}</div>
+      ${recordContent(file)}
+      ${file.id === "unfinishedReport" ? '<div class="terminal-warning">[END OF FILE — UNEXPECTED TERMINATION]</div>' : ""}
+      <div class="terminal-divider"></div>
+      <button type="button" class="terminal-back">&lt; RETURN TO ARCHIVE</button>`);
+    const back = this.overlay.querySelector(".terminal-back");
+    back.onclick = () => this.renderDesktop(file.id);
+    back.focus({ preventScroll: true });
   }
 }

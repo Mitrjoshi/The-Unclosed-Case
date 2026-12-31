@@ -1,10 +1,11 @@
+import { OFFICE_AMBIENCE } from "../data/officeAudio.js";
+
 export class IntroSequence {
-  constructor(saveManager, audio, pointerLock) {
-    this.pointerLock = pointerLock;
+  constructor(saveManager, audio, state) {
+    this.state = state;
     this.audio = audio;
     this.saveManager = saveManager;
 
-    this.active = true;
     this.started = false;
 
     this.overlay = document.createElement("div");
@@ -13,7 +14,7 @@ export class IntroSequence {
     this.overlay.innerHTML = `
   <div class="intro-start">
     <div class="intro-subtitle">
-      CONFIDENTIAL / CASE NO. 047
+      CONFIDENTIAL / FIELD ASSIGNMENT
     </div>
 
     <h1>THE UNCLOSED CASE</h1>
@@ -29,7 +30,7 @@ export class IntroSequence {
 
   <div class="intro-roll">
     <div class="intro-subtitle">
-      CASE NO. 047
+      FIELD OFFICE / ASSIGNMENT BRIEF
     </div>
 
     <h1>THE UNCLOSED CASE</h1>
@@ -80,7 +81,7 @@ export class IntroSequence {
     <div class="intro-chapter">
       <div>CHAPTER I</div>
 
-      <h2>THE FIELD OFFICE</h2>
+      <h2>THE ABANDONED OFFICE</h2>
 
       <div style="margin-top: 8px; font-size: 11px;">
         23:47 HOURS
@@ -105,6 +106,7 @@ export class IntroSequence {
   start() {
     if (this.started) return;
 
+    this.audio.resumeContext();
     this.started = true;
 
     this.startScreen.style.display = "none";
@@ -131,18 +133,18 @@ export class IntroSequence {
   }
 
   reveal() {
-    for (const name of ["ambience", "hum", "clock", "rain", "fluorescent"]) {
-      this.audio.play(name);
+    if (!this.saveManager.get("horror").finalBlackout) {
+      for (const name of OFFICE_AMBIENCE) this.audio.play(name);
     }
     this.overlay.classList.add("intro-fade-out");
 
-    this.pointerLock.capture();
     setTimeout(() => {
-      this.active = false;
+      this.state.intro = false;
 
       this.saveManager.set("introCompleted", true);
 
       this.overlay.remove();
+      this.state.pointerLock.focusCanvas();
     }, 4000);
   }
 }

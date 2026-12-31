@@ -1,101 +1,66 @@
 import * as THREE from "three";
 
 export class Door {
-  constructor(world, model, audio) {
+  constructor(world, model) {
     this.world = world;
-    this.model = model;
-    this.audio = audio;
-
-    this.isOpen = false;
-
-    this.angle = 0;
-    this.targetAngle = 0;
+    this.fraction = 0;
     this.openAngle = Math.PI / 2;
-    this.speed = 3;
-    this.locked = false;
+    this.shake = 0;
+    this.appliedAngle = 0;
 
-    // Identify individual model components
     this.panel = model.getObjectByName("01_01_0");
-    this.frame = model.getObjectByName("02_02_0");
-
-    if (!this.panel || !this.frame) {
+    if (!this.panel || !model.getObjectByName("02_02_0")) {
       throw new Error("Door panel or frame not found");
     }
 
     model.updateWorldMatrix(true, true);
-
-    // Calculate bounds of only the door panel
     const bounds = new THREE.Box3().setFromObject(this.panel);
-
-    // Create hinge
     this.hinge = new THREE.Group();
-
-    this.hinge.position.set(
-      bounds.min.x,
-      bounds.min.y,
-      (bounds.min.z + bounds.max.z) / 2,
-    );
-
-    // Keep hinge inside the original model hierarchy
+    this.hinge.position.set(bounds.min.x, bounds.min.y, (bounds.min.z + bounds.max.z) / 2);
     model.add(this.hinge);
-
-    // Convert world position into model-local position
     model.worldToLocal(this.hinge.position);
-
     this.hinge.updateWorldMatrix(true, true);
-
-    // Attach only the movable panel
     this.hinge.attach(this.panel);
 
-    this.model.traverse((object) => {
-      if (object.isMesh) {
-        object.castShadow = true;
-        object.receiveShadow = true;
-      }
-    });
-
-    // Dynamic collider for the panel
     this.collider = world.addCollider(this.panel);
-  }
-
-  toggle() {
-    if (this.locked) return;
-    this.isOpen = !this.isOpen;
-
-    this.targetAngle = this.isOpen ? this.openAngle : 0;
-
-    this.audio.play("door", true);
-  }
-
-  update(delta) {
-    if (Math.abs(this.angle - this.targetAngle) < 0.001) {
-      return;
+    // Measure the actual panel and its swing, including hinge/panel depth.
+    this.sweep = this.collider.clone();
+    const sample = new THREE.Box3();
+    for (let step = 1; step <= 12; step += 1) {
+      this.hinge.rotation.y = this.openAngle * step / 12;
+      this.hinge.updateWorldMatrix(true, true);
+      this.sweep.union(sample.setFromObject(this.panel));
     }
-
-    this.angle = THREE.MathUtils.damp(
-      this.angle,
-      this.targetAngle,
-      this.speed,
-      delta,
-    );
-
-    if (Math.abs(this.angle - this.targetAngle) < 0.001) {
-      this.angle = this.targetAngle;
-    }
-
-    this.hinge.rotation.y = this.angle;
-
+    this.sweep.expandByScalar(0.04);
+    this.hinge.rotation.y = 0;
     this.hinge.updateWorldMatrix(true, true);
+  }
 
-    // Update only the door panel collision
+  get closed() {
+    return this.fraction === 0;
+  }
+
+  setFraction(fraction) {
+    this.fraction = THREE.MathUtils.clamp(fraction, 0, 1);
+    this.applyPose();
+  }
+
+  setShake(angle) {
+    this.shake = angle;
+    this.applyPose();
+  }
+
+  applyPose() {
+    const angle = this.fraction * this.openAngle + (this.closed ? this.shake : 0);
+    if (angle === this.appliedAngle) return;
+    this.appliedAngle = angle;
+    this.hinge.rotation.y = angle;
+    this.hinge.updateWorldMatrix(true, true);
     this.collider.setFromObject(this.panel);
+    this.world.shadowsDirty = true;
   }
 
-  lock() {
-    this.locked = true;
-  }
-
-  unlock() {
-    this.locked = false;
+  clearToClose(playerBounds, corridorMargin = 0) {
+    return playerBounds.min.z > this.sweep.max.z + corridorMargin && !this.sweep.intersectsBox(playerBounds);
   }
 }

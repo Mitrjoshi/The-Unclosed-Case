@@ -1,12 +1,7 @@
 export class InspectionSystem {
-  constructor(player, saveManager, pointerLock) {
-    this.player = player;
-    this.saveManager = saveManager;
-    this.pointerLock = pointerLock;
-
-    this.active = false;
-    this.document = null;
-    this.onRead = null;
+  constructor(state, objectives) {
+    this.state = state;
+    this.objectives = objectives;
 
     this.overlay = document.createElement("div");
     this.overlay.className = "inspection-overlay";
@@ -14,17 +9,8 @@ export class InspectionSystem {
     document.body.appendChild(this.overlay);
   }
 
-  open(documentData, onRead = null) {
-    if (this.active) return;
-
-    this.active = true;
-    this.document = documentData;
-    this.onRead = onRead;
-
-    document.body.classList.add("game-inspecting");
-
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
+  open(documentData, fact) {
+    if (!this.state.open(this.overlay)) return;
 
     this.overlay.innerHTML = `
       <div class="inspection-container">
@@ -44,7 +30,9 @@ export class InspectionSystem {
 
         </div>
 
-        <article class="inspection-paper">
+        <article class="inspection-paper ${
+           documentData.handwritten ? "inspection-notebook" : ""
+        }">
 
           <header class="document-header">
 
@@ -100,62 +88,10 @@ export class InspectionSystem {
       </div>
     `;
 
-    this.overlay
-      .querySelector(".inspection-close")
-      .addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-
-        this.close();
-      });
-
-    this.overlay.classList.add("visible");
+    const close = this.overlay.querySelector(".inspection-close");
+    close.onclick = () => this.state.close(this.overlay);
+    close.focus({ preventScroll: true });
     this.overlay.scrollTop = 0;
-
-    if (this.player.controls.isLocked) {
-      this.player.controls.unlock();
-    }
-  }
-
-  collectEvidence() {
-    if (!this.document) return;
-
-    const evidence = this.saveManager.get("collectedEvidence") || [];
-
-    const id = this.document.id;
-
-    if (!evidence.includes(id)) {
-      this.saveManager.set("collectedEvidence", [...evidence, id]);
-
-      this.onRead?.();
-    }
-  }
-
-  close() {
-    if (!this.active) return;
-
-    // Prevent closing documents behind the pause menu.
-    if (document.body.classList.contains("game-paused")) {
-      return;
-    }
-
-    this.collectEvidence();
-
-    document.body.classList.add("game-resuming");
-
-    this.active = false;
-
-    this.document = null;
-    this.onRead = null;
-
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
-
-    this.overlay.classList.remove("visible");
-
-    document.body.classList.remove("game-inspecting");
-
-    // Restore canvas focus and mouse capture.
-    this.pointerLock.capture();
+    this.objectives.record(fact, documentData.id);
   }
 }

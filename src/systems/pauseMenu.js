@@ -1,318 +1,104 @@
 export class PauseMenu {
-  constructor(player, audio, saveManager, intro, pointerLock) {
+  constructor(player, audio, saveManager, state) {
     this.player = player;
     this.audio = audio;
     this.saveManager = saveManager;
-    this.intro = intro;
-    this.pointerLock = pointerLock;
-
-    this.paused = false;
+    this.state = state;
+    this.pausedAt = 0;
+    this.lastFocus = null;
     this.statusTimer = null;
-
-    this.pausedFromInspection = false;
-
-    this.lastPauseTime = 0;
 
     this.overlay = document.createElement("div");
     this.overlay.className = "pause-overlay";
-
     this.overlay.innerHTML = `
       <div class="pause-panel">
-
-        <div class="pause-subtitle">
-          CONFIDENTIAL / CASE NO. 047
-        </div>
-
+        <div class="pause-subtitle">CONFIDENTIAL / FIELD ASSIGNMENT</div>
         <h1>PAUSED</h1>
-
         <div class="pause-divider"></div>
-
-        <button data-action="resume">
-          <span>▶</span>
-          Resume investigation
-        </button>
-
-        <button data-action="save">
-          <span>↓</span>
-          Save game
-        </button>
-
-        <button data-action="restart">
-          <span>↻</span>
-          Restart investigation
-        </button>
-
+        <button data-action="resume"><span>▶</span> Resume investigation</button>
+        <button data-action="save"><span>↓</span> Save game</button>
+        <button data-action="restart"><span>↻</span> Restart investigation</button>
         <div class="pause-divider"></div>
-
-        <div class="pause-hint">
-          ESC / P — RESUME
-        </div>
-
-        <div class="pause-status"></div>
-
+        <div class="pause-hint">ESC / P — RESUME</div>
+        <div class="pause-status" role="status"></div>
       </div>
     `;
-
     document.body.appendChild(this.overlay);
-
     this.status = this.overlay.querySelector(".pause-status");
+    this.resumeButton = this.overlay.querySelector('[data-action="resume"]');
+    this.resumeButton.onclick = () => this.resume();
+    this.overlay.querySelector('[data-action="save"]').onclick = () => this.save();
+    this.overlay.querySelector('[data-action="restart"]').onclick = () => this.restart();
 
-    // ==========================================
-    // BUTTON EVENTS
-    // ==========================================
-
-    this.overlay
-      .querySelector('[data-action="resume"]')
-      .addEventListener("click", () => {
-        this.resume();
-      });
-
-    this.overlay
-      .querySelector('[data-action="save"]')
-      .addEventListener("click", () => {
-        this.save();
-      });
-
-    this.overlay
-      .querySelector('[data-action="restart"]')
-      .addEventListener("click", () => {
-        this.restart();
-      });
-
-    // ==========================================
-    // POINTER LOCK EVENTS
-    // ==========================================
-
-    this.player.controls.addEventListener("unlock", () => {
-      if (this.intro.active) return;
-      if (this.paused) return;
-      if (this.isInspecting()) return;
-      if (this.isTransitioning()) return;
-
-      this.pause();
+    player.controls.addEventListener("unlock", () => {
+      if (!state.overlay) this.pause();
     });
-
-    this.player.controls.addEventListener("lock", () => {
-      if (this.paused && !this.pausedFromInspection) {
-        this.finishResume();
-      }
-    });
-
-    // ==========================================
-    // KEYBOARD EVENTS
-    // ==========================================
-
-    this.escapeResumePending = false;
-
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.repeat) return;
-        if (this.intro.active) return;
-
-        const isPauseKey = event.code === "Escape" || event.code === "KeyP";
-
-        if (!isPauseKey) return;
-
-        event.preventDefault();
-        event.stopImmediatePropagation();
-
-        if (this.isTransitioning()) return;
-
-        if (this.paused) {
-          if (event.code === "Escape") {
-            if (performance.now() - this.lastPauseTime < 200) {
-              return;
-            }
-
-            // Resume when Escape is released.
-            this.escapeResumePending = true;
-            return;
-          }
-
-          this.resume();
-          return;
-        }
-
-        this.escapeResumePending = false;
-
-        this.pause();
-      },
-      true,
-    );
-
-    window.addEventListener(
-      "keyup",
-      (event) => {
-        if (event.code !== "Escape") return;
-        if (!this.escapeResumePending) return;
-
-        this.escapeResumePending = false;
-
-        event.preventDefault();
-        event.stopImmediatePropagation();
-
-        if (!this.paused) return;
-        if (this.isTransitioning()) return;
-
-        this.resume();
-      },
-      true,
-    );
-
-    // ==========================================
-    // TAB VISIBILITY
-    // ==========================================
-
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) return;
-      if (this.intro.active) return;
-      if (this.paused) return;
-      if (this.isTransitioning()) return;
-
-      this.pause();
+      if (document.hidden) this.pause();
     });
+
+    window.addEventListener("keydown", (event) => {
+      if (!state.ready || state.intro || state.ending || event.repeat) return;
+      if (event.code !== "Escape" && event.code !== "KeyP") return;
+      if (event.code === "KeyP" && (event.target.matches?.("input, textarea") || event.target.isContentEditable)) return;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!state.paused) this.pause();
+      else if (performance.now() - this.pausedAt > 180) this.resume();
+    }, true);
   }
-
-  // ==========================================
-  // STATE HELPERS
-  // ==========================================
-
-  isInspecting() {
-    return document.body.classList.contains("game-inspecting");
-  }
-
-  isTransitioning() {
-    return (
-      this.pointerLock.pending ||
-      document.body.classList.contains("game-resuming")
-    );
-  }
-
-  // ==========================================
-  // TOGGLE
-  // ==========================================
-
-  toggle() {
-    if (this.isTransitioning()) return;
-
-    if (this.paused) {
-      this.resume();
-    } else {
-      this.pause();
-    }
-  }
-
-  // ==========================================
-  // PAUSE
-  // ==========================================
 
   pause() {
-    if (this.paused) return;
-    if (this.intro.active) return;
-    if (this.isTransitioning()) return;
+    const { state, player } = this;
+    if (!state.ready || state.intro || state.paused || state.ending) return;
 
-    // Remember what the player was doing.
-    this.pausedFromInspection = this.isInspecting();
-
-    this.paused = true;
-    this.lastPauseTime = performance.now();
-
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
-
+    state.paused = true;
+    this.pausedAt = performance.now();
+    this.lastFocus = document.activeElement;
+    if (state.overlay) state.overlay.inert = true;
+    player.clearMovement();
     document.body.classList.add("game-paused");
-
-    // Release pointer lock only if it is active.
-    if (document.pointerLockElement) {
-      this.player.controls.unlock();
-    }
-
-    this.overlay.classList.add("visible");
-
-    clearTimeout(this.statusTimer);
+    if (document.pointerLockElement) player.controls.unlock();
 
     this.status.textContent = "";
+    this.overlay.classList.add("visible");
+    this.resumeButton.focus({ preventScroll: true });
 
     this.audio.stop("footsteps");
-
-    this.audio.listener.context.suspend().catch(console.error);
-
-    this.saveManager.savePlayer(this.player.camera);
+    this.audio.suspend();
+    this.saveManager.savePlayer(player.camera);
   }
-
-  // ==========================================
-  // RESUME
-  // ==========================================
 
   resume() {
-    if (!this.paused) return;
+    const { state } = this;
+    if (!state.paused || state.ending || document.hidden) return;
 
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
-
-    // Return to the document without capturing the mouse.
-    if (this.pausedFromInspection && this.isInspecting()) {
-      this.finishResume();
-      return;
-    }
-
-    // Close the pause menu immediately.
-    this.finishResume();
-
-    // Attempt to restore mouse capture.
-    this.pointerLock.capture();
-  }
-
-  // ==========================================
-  // FINISH RESUME
-  // ==========================================
-
-  finishResume() {
-    this.paused = false;
-    this.pausedFromInspection = false;
-
-    this.player.keys = {};
-    this.player.velocity?.set(0, 0, 0);
-
-    clearTimeout(this.statusTimer);
-
-    this.status.textContent = "";
-
+    state.paused = false;
     this.overlay.classList.remove("visible");
-
     document.body.classList.remove("game-paused");
+    clearTimeout(this.statusTimer);
+    this.audio.resumeContext();
 
-    this.audio.listener.context.resume().catch(console.error);
+    if (state.overlay) {
+      state.overlay.inert = false;
+      if (state.overlay.contains(this.lastFocus)) this.lastFocus.focus({ preventScroll: true });
+      else state.overlay.querySelector("input, button")?.focus({ preventScroll: true });
+    } else {
+      state.pointerLock.tryCapture();
+    }
   }
-
-  // ==========================================
-  // SAVE GAME
-  // ==========================================
 
   save() {
-    this.saveManager.savePlayer(this.player.camera);
-
+    const saved = this.saveManager.savePlayer(this.player.camera);
+    this.status.textContent = saved ? "Investigation saved." : "Save unavailable.";
     clearTimeout(this.statusTimer);
-
-    this.status.textContent = "Save requested.";
-
-    this.statusTimer = setTimeout(() => {
-      this.status.textContent = "";
-    }, 2500);
+    this.statusTimer = setTimeout(() => { this.status.textContent = ""; }, 2500);
   }
 
-  // ==========================================
-  // RESTART GAME
-  // ==========================================
-
   restart() {
-    const confirmed = window.confirm(
-      "Restart the investigation? All saved progress will be lost.",
-    );
-
-    if (!confirmed) return;
-
+    if (!window.confirm("Restart the investigation from the beginning? All saved progress will be lost.")) return;
+    this.player.clearMovement();
     this.saveManager.reset();
   }
 }

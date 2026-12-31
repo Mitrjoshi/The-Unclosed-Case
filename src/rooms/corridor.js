@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FlickeringLight } from "../systems/flickeringLight.js";
 import { loadModel } from "../core/assets.js";
+import { OFFICE } from "../data/officeLayout.js";
 
 export function buildCorridor(world, materials, flickeringLights) {
   const width = 2;
@@ -8,8 +9,7 @@ export function buildCorridor(world, materials, flickeringLights) {
   const height = 3;
   const thickness = 0.15;
 
-  const x = -1.5;
-  const startZ = 3;
+  const { x, z: startZ } = OFFICE.doorway;
   const centerZ = startZ + length / 2;
   const endZ = startZ + length;
 
@@ -113,6 +113,7 @@ export function buildCorridor(world, materials, flickeringLights) {
     light.shadow.radius = 1;
 
     world.scene.add(light);
+    materials.power.addLight(light, "corridor");
 
     if (z === 9) {
       flickeringLights.push(new FlickeringLight(light));
@@ -126,6 +127,6 @@ export function buildCorridor(world, materials, flickeringLights) {
       rotation: Math.PI / 2,
       targetWidth: 1.2,
       solid: false,
-    }).catch(console.error);
+    }).then((model) => materials.power.addFixture(model, "corridor")).catch(console.error);
   }
 }

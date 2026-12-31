@@ -84,7 +84,7 @@ class AssetManager {
 
   async waitUntilReady() {
     while (this.pending.size > 0) {
-      await Promise.all([...this.pending.values()]);
+      await Promise.allSettled([...this.pending.values()]);
     }
   }
 

@@ -722,13 +722,6 @@ canvas:focus {
   }
 }
 
-.game-resuming .objective-hud,
-.game-resuming .interaction-notification,
-.game-resuming #crosshair,
-.game-resuming .crosshair {
-  visibility: hidden;
-}
-
 /* ==========================================
    INTERFACE LAYER ORDER
 ========================================== */
@@ -739,10 +732,6 @@ canvas:focus {
 
 .pause-overlay {
   z-index: 9000;
-}
-
-.pointer-lock-overlay {
-  z-index: 9500;
 }
 
 /* Disable document interactions while paused */
@@ -967,4 +956,273 @@ canvas:focus {
 
 .game-paused .terminal-overlay {
   pointer-events: none;
+}
+
+.office-overlay .terminal-container {
+  background: #121211;
+  border-color: #3d3934;
+  color: #d2c9b9;
+}
+
+.office-overlay .terminal-toolbar {
+  border-color: #3d3934;
+  color: #a9a091;
+}
+
+.office-overlay .terminal-close,
+.office-overlay .terminal-muted,
+.office-overlay .terminal-back,
+.office-overlay .terminal-files button {
+  color: #bcb3a3;
+}
+
+.office-overlay .terminal-back:hover,
+.office-overlay .terminal-close:hover,
+.office-overlay .terminal-files button:not(:disabled):hover {
+  color: #f1e9d8;
+}
+
+.office-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.office-controls button,
+.office-controls input {
+  padding: 6px 12px;
+  border: 1px solid #534b41;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.office-controls button:not(:disabled) {
+  cursor: pointer;
+}
+
+.office-controls button:disabled {
+  opacity: 0.4;
+}
+
+.office-combination input {
+  width: 7ch;
+  letter-spacing: 0.2em;
+}
+
+.tape-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+}
+
+.tape-progress progress {
+  flex: 1;
+  height: 5px;
+  min-width: 8ch;
+  accent-color: #afa595;
+}
+
+.tape-transcript,
+.safe-note {
+  margin: 18px 0;
+  padding-left: 14px;
+  border-left: 1px solid #514a40;
+}
+
+.chapter-caption {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 12%;
+  z-index: 95;
+  opacity: 0;
+  transition: opacity 0.65s ease;
+  pointer-events: none;
+  text-align: center;
+  font: 400 13px "IBM Plex Mono", monospace;
+  letter-spacing: 0.24em;
+  color: #a8a198;
+}
+
+.chapter-caption.visible {
+  opacity: 1;
+}
+
+.game-paused .chapter-caption,
+.game-inspecting .chapter-caption {
+  visibility: hidden;
+}
+
+.game-ending .crosshair,
+.game-ending .objective-hud,
+.game-ending .interaction-notification,
+.game-ending .chapter-caption {
+  visibility: hidden;
+}
+
+.fatal-liquid {
+  position: fixed;
+  inset: 0;
+  z-index: 12000;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.game-over {
+  position: fixed;
+  inset: 0;
+  z-index: 13000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 45%, #1b0d10 0%, #080609 67%);
+  color: #d9d1c9;
+  font: 400 13px/1.6 "IBM Plex Mono", monospace;
+}
+
+.game-over-panel {
+  max-width: 490px;
+  padding: 4px 0 6px 24px;
+  border-left: 2px solid #73313a;
+  animation: game-over-enter 0.45s ease-out both;
+}
+
+.game-over-case {
+  margin: 0;
+  color: #be8288;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+}
+
+.game-over h1 {
+  margin: 6px 0 14px;
+  font: 600 clamp(29px, 4vw, 44px)/1 "Barlow Condensed", sans-serif;
+  letter-spacing: 0.06em;
+}
+
+.game-over button {
+  margin-top: 15px;
+  padding: 10px 13px;
+  border: 1px solid #6c4148;
+  background: #231317;
+  color: #ded3cb;
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-over button:hover,
+.game-over button:focus-visible {
+  border-color: #b77b83;
+  background: #32181e;
+}
+
+@keyframes game-over-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-over-panel { animation: none; }
+}
+
+.journal-hint {
+  margin-top: 8px;
+  color: #9d9689;
+  font-size: 10px;
+  letter-spacing: 0.13em;
+}
+
+.records-section + .records-section {
+  margin-top: 18px;
+}
+
+.records-section h2 {
+  margin: 0;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.records-section .terminal-files {
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.record-metadata {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 6px;
+  margin: 14px 0;
+  font-size: 12px;
+}
+
+.record-metadata dd {
+  margin: 0;
+}
+
+.terminal-muted + .terminal-report {
+  margin-top: 12px;
+}
+
+.cassette-sleeve {
+  box-sizing: border-box;
+  width: 112px;
+  padding: 8px 12px 16px;
+  margin-bottom: 12px;
+  border: 1px solid #625749;
+  color: #bcb3a3;
+  background: radial-gradient(circle at 32% 73%, #8b8070 0 4px, transparent 5px),
+    radial-gradient(circle at 68% 73%, #8b8070 0 4px, transparent 5px), #201d1a;
+  font-size: 9px;
+  text-align: center;
+}
+
+.office-overlay .terminal-divider {
+  background: #3d3934;
+}
+
+/* Personal notebook */
+
+.inspection-notebook {
+  background-color: #c7bda2;
+
+  background-image: repeating-linear-gradient(
+    transparent,
+    transparent 29px,
+    rgba(70, 58, 40, 0.12) 29px,
+    rgba(70, 58, 40, 0.12) 30px
+  );
+
+  color: #484033;
+}
+
+.inspection-notebook .document-header,
+.inspection-notebook .document-metadata,
+.inspection-notebook .document-title p {
+  display: none;
+}
+
+.inspection-notebook .document-title h1 {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  text-transform: none;
+}
+
+.inspection-notebook .document-body {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-size: 17px;
+  line-height: 30px;
+}
+
+.inspection-notebook .document-body p {
+  margin-bottom: 30px;
 }

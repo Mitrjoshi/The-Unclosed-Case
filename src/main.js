@@ -1,20 +1,21 @@
 import * as THREE from "three";
-
 import { World } from "./core/world.js";
 import { Player } from "./core/player.js";
 import { assets } from "./core/assetManager.js";
-
 import { buildOffice } from "./rooms/office.js";
 import { buildCorridor } from "./rooms/corridor.js";
 import { buildMaintenance } from "./rooms/maintenance.js";
-
+import { OFFICE_AUDIO } from "./data/officeAudio.js";
+import { DOOR_TIMING, DoorPhase, OFFICE, isInsideOffice } from "./data/officeLayout.js";
+import { HORROR } from "./data/horrorConfig.js";
+import { GameplayState } from "./systems/gameplayState.js";
 import { InteractionSystem } from "./systems/interaction.js";
 import { Flashlight } from "./systems/flashlight.js";
 import { AudioManager } from "./systems/audio.js";
 import { Footsteps } from "./systems/footsteps.js";
 import { HeadBob } from "./systems/headBob.js";
 import { HorrorDirector } from "./systems/horrorDirector.js";
-import { SaveManager } from "./systems/saveManager.js";
+import { SaveManager, playerSnapshot } from "./systems/saveManager.js";
 import { IntroSequence } from "./systems/introSequence.js";
 import { PauseMenu } from "./systems/pauseMenu.js";
 import { LoadingScreen } from "./systems/loadingScreen.js";
@@ -22,646 +23,298 @@ import { InspectionSystem } from "./systems/inspection.js";
 import { PointerLockManager } from "./systems/pointerLockManager.js";
 import { ObjectiveManager } from "./systems/objectiveManager.js";
 import { TerminalSystem } from "./systems/terminal.js";
-
+import { CassetteSystem } from "./systems/cassette.js";
+import { SafeSystem } from "./systems/safe.js";
+import { ChapterTransition } from "./systems/chapter.js";
+import { EvidencePanel } from "./systems/evidencePanel.js";
+import { StorageDrawer } from "./systems/storageDrawer.js";
 import "./style.css";
 
-// ==========================================
-// SERVICE WORKER
-// ==========================================
-
+const loadingScreen = new LoadingScreen(assets);
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  const worker = navigator.serviceWorker;
+  let timeout;
+  let onController;
+  const controlled = worker.controller ? Promise.resolve() : new Promise((resolve) => {
+    onController = resolve;
+    worker.addEventListener("controllerchange", onController, { once: true });
+  });
   try {
-    await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
-
-    await navigator.serviceWorker.ready;
-
-    if (!navigator.serviceWorker.controller) {
-      await new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener("controllerchange", resolve, {
-          once: true,
-        });
-
-        if (navigator.serviceWorker.controller) {
-          resolve();
-        }
-      });
-    }
+    await Promise.race([
+      worker.register(`${import.meta.env.BASE_URL}sw.js`).then(() => controlled),
+      new Promise((resolve) => { timeout = setTimeout(resolve, 1800); }),
+    ]);
   } catch (error) {
     console.warn("Persistent asset caching unavailable:", error);
+  } finally {
+    clearTimeout(timeout);
+    if (onController) worker.removeEventListener("controllerchange", onController);
   }
 }
-
-// ==========================================
-// WORLD
-// ==========================================
-
-const loadingScreen = new LoadingScreen(assets);
-
 const world = new World();
-
-// ==========================================
-// CAMERA
-// ==========================================
-
-const camera = new THREE.PerspectiveCamera(
-  75,
-  window.innerWidth / window.innerHeight,
-  0.05,
-  100,
-);
-
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 100);
 world.scene.add(camera);
 
-// ==========================================
-// RENDERER
-// ==========================================
-
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-});
-
-renderer.setSize(window.innerWidth, window.innerHeight);
-
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
-
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1;
-
-// Allow the game canvas to receive keyboard focus.
 renderer.domElement.tabIndex = -1;
-
 document.body.appendChild(renderer.domElement);
 
-// ==========================================
-// AUDIO MANAGER
-// ==========================================
-
-const audio = new AudioManager(camera, world);
-
-// ==========================================
-// ENVIRONMENTAL AUDIO
-// ==========================================
-
-const ambientSounds = [
-  {
-    name: "ambience",
-    file: "room-tone.mp3",
-    volume: 0.25,
-  },
-  {
-    name: "hum",
-    file: "electrical-hum.mp3",
-    volume: 0.12,
-    position: [0, 2.8, 0],
-    refDistance: 3,
-  },
-  {
-    name: "clock",
-    file: "clock-ticking.mp3",
-    volume: 0.35,
-    position: [0, 2.44, -2.9],
-    refDistance: 1.5,
-  },
-  {
-    name: "rain",
-    file: "rain.mp3",
-    volume: 0.3,
-    position: [-6, 1.7, -1.8],
-    refDistance: 2.5,
-  },
-  {
-    name: "fluorescent",
-    file: "fluorescent-buzz.mp3",
-    volume: 0.08,
-    position: [0, 2.85, 0],
-    refDistance: 2,
-  },
-];
-
-for (const { name, file, ...options } of ambientSounds) {
-  audio
-    .load(name, `assets/audio/${file}`, {
-      ...options,
-      loop: true,
-      autoplay: false,
-    })
-    .catch(console.error);
+const player = new Player(camera, renderer, world);
+const spawn = playerSnapshot(camera);
+const state = new GameplayState(player);
+const pointerLock = new PointerLockManager(player, state);
+const audio = new AudioManager(camera, world, state);
+const saveManager = new SaveManager();
+saveManager.restorePlayer(camera);
+// Legacy dev saves could leave the player outside with a locked door.
+if (!isInsideOffice(camera.position) && [DoorPhase.LOCKED_NO_KEY, DoorPhase.KEY_ACCEPTED_BUT_STUCK, DoorPhase.RELEASE_PENDING]
+  .includes(saveManager.get("doorProgress").phase)) {
+  camera.position.fromArray(spawn.position);
+  camera.quaternion.fromArray(spawn.quaternion);
 }
 
-// ==========================================
-// INTERACTION AUDIO
-// ==========================================
-
-// Light switch
-audio
-  .load("switch", "assets/audio/switch-click.mp3", {
-    volume: 0.15,
-    loop: false,
-    autoplay: false,
-    position: [-0.7, 1.31, 2.9],
-    refDistance: 1,
-  })
-  .catch(console.error);
-
-// Flashlight
-audio
-  .load("flashlight", "assets/audio/flashlight-click.mp3", {
-    volume: 0.1,
-    loop: false,
-    autoplay: false,
-  })
-  .catch(console.error);
-
-// Footsteps
-audio
-  .load("footsteps", "assets/audio/footsteps.mp3", {
-    volume: 0.4,
-    loop: true,
-    autoplay: false,
-  })
-  .then(() => {
-    console.log("Footsteps audio loaded");
-  })
-  .catch((error) => {
-    console.error("Footsteps audio failed:", error);
-  });
-
-// Door
-audio
-  .load("door", "assets/audio/door-creak.mp3", {
-    volume: 0.2,
-    loop: false,
-    autoplay: false,
-    position: [-1.5, 1.1, 3],
-    refDistance: 1.5,
-  })
-  .catch(console.error);
-
-// Electrical malfunction
-audio
-  .load("electricityBuzz", "assets/audio/electricity-buzzing.mp3", {
-    volume: 0.35,
-    loop: false,
-    autoplay: false,
-    position: [0, 2.85, 0],
-    refDistance: 3,
-  })
-  .catch(console.error);
-
-// ==========================================
-// PLAYER
-// ==========================================
-
-const player = new Player(camera, renderer, world);
-
-// ==========================================
-// POINTER LOCK MANAGER
-// ==========================================
-
-const pointerLock = new PointerLockManager(player);
-
-// Restore canvas focus whenever mouse capture succeeds.
-player.controls.addEventListener("lock", () => {
-  renderer.domElement.focus({
-    preventScroll: true,
-  });
-});
-
-// Clear movement whenever mouse capture is released.
-player.controls.addEventListener("unlock", () => {
-  player.keys = {};
-
-  player.velocity?.set(0, 0, 0);
-
-  audio.stop("footsteps");
-});
-
-// ==========================================
-// GAMEPLAY SYSTEMS
-// ==========================================
-
-const interaction = new InteractionSystem(camera, player.controls);
-
-const flashlight = new Flashlight(camera, world, audio);
-
-const footsteps = new Footsteps(camera, player, audio);
-
-const headBob = new HeadBob(camera, player);
-
-// ==========================================
-// SAVE SYSTEM
-// ==========================================
-
-const saveManager = new SaveManager();
-
+const interaction = new InteractionSystem(camera, state);
 const objectives = new ObjectiveManager(saveManager);
-
-saveManager.restorePlayer(camera);
-
-// ==========================================
-// INSPECTION SYSTEM
-// ==========================================
-
-const inspection = new InspectionSystem(player, saveManager, pointerLock);
-
-// ==========================================
-// INTRO SEQUENCE
-// ==========================================
-
-const intro = new IntroSequence(saveManager, audio, pointerLock);
-
-// ==========================================
-// PAUSE MENU
-// ==========================================
-
-const pauseMenu = new PauseMenu(player, audio, saveManager, intro, pointerLock);
-
-const terminal = new TerminalSystem(
-  player,
-  saveManager,
-  pointerLock,
-  objectives,
-);
-
-// ==========================================
-// AUTOMATIC POINTER LOCK MANAGEMENT
-// ==========================================
-
-pointerLock.setCaptureCondition(() => {
-  return (
-    !loadingScreen.active &&
-    !intro.active &&
-    !inspection.active &&
-    !terminal.active &&
-    !document.hidden &&
-    (!pauseMenu.paused || pointerLock.pending)
-  );
-});
-
-// ==========================================
-// WORLD OBJECTS
-// ==========================================
-
-const doors = [];
-
+const inspection = new InspectionSystem(state, objectives);
+const terminal = new TerminalSystem(state, objectives);
+const records = new EvidencePanel(state, objectives, saveManager);
+const storage = new StorageDrawer(state, objectives, world);
+const safe = new SafeSystem(state, objectives, world, () => chapter.collectKey());
+const cassette = new CassetteSystem(state, objectives, saveManager, audio);
+if (!saveManager.get("horror").hunt?.dead) new IntroSequence(saveManager, audio, state);
+new PauseMenu(player, audio, saveManager, state);
+const flashlight = new Flashlight(camera, world, audio);
+const footsteps = new Footsteps(camera, audio);
+const headBob = new HeadBob(camera, player.height);
 const flickeringLights = [];
 
-// ==========================================
-// HORROR DIRECTOR
-// ==========================================
-
-const horrorDirector = new HorrorDirector(
-  world,
-  camera,
-  player,
-  audio,
-  doors,
-  flashlight,
-  saveManager,
-);
-
-// ==========================================
-// BUILD OFFICE
-// ==========================================
-
-const officeMaterials = buildOffice(
-  world,
-  interaction,
-  audio,
-  doors,
-  inspection,
-  objectives,
-  terminal,
-);
-
-// ==========================================
-// BUILD CORRIDOR
-// ==========================================
-
-buildCorridor(world, officeMaterials, flickeringLights);
-
-// ==========================================
-// BUILD MAINTENANCE ROOM
-// ==========================================
-
-buildMaintenance(world, officeMaterials);
-
-console.log("Flickering lights:", flickeringLights.length);
-
-// ==========================================
-// GAMEPLAY STATE
-// ==========================================
-
-function isGameplayActive() {
-  return (
-    !loadingScreen.active &&
-    !intro.active &&
-    !pauseMenu.paused &&
-    !inspection.active &&
-    !terminal.active &&
-    !document.hidden
-  );
-}
-
-// ==========================================
-// COLLISION DEBUG
-// ==========================================
-
-window.addEventListener("keydown", (event) => {
-  if (!isGameplayActive()) return;
-
-  if (event.code === "KeyB" && !event.repeat) {
-    world.toggleDebug();
-  }
+const office = buildOffice(world, {
+  interaction, audio, inspection, records, storage, terminal, cassette, safe,
+  interactDoor: () => chapter.interact(),
+});
+buildCorridor(world, office, flickeringLights);
+buildMaintenance(world, office);
+const horror = new HorrorDirector(world, player, audio, flashlight, office, state, saveManager, interaction);
+const chapter = new ChapterTransition({
+  state, objectives, player, office, horror, audio, saveManager,
+  notify: (message) => interaction.notify(message),
 });
 
-// ==========================================
-// WINDOW RESIZE
-// ==========================================
+const modalKeysHeld = new Set();
+window.addEventListener("keydown", (event) => {
+  if (event.repeat && modalKeysHeld.has(event.code)) {
+    event.preventDefault();
+    return;
+  }
+  if (!state.active || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(event.code)) player.keys[event.code] = true;
+  if (event.repeat) return;
+  if (event.code === "KeyE" || event.code === "KeyJ") {
+    event.preventDefault();
+    modalKeysHeld.add(event.code);
+    if (event.code === "KeyE") interaction.interact();
+    else records.openJournal();
+  }
+  if (event.code === "KeyF") {
+    flashlight.toggle();
+    if (flashlight.enabled) horror.dismissFlashlightHint();
+  }
+  if (import.meta.env.DEV && event.code === "KeyB") world.toggleDebug();
+  pointerLock.tryCapture();
+});
+window.addEventListener("keyup", (event) => {
+  delete player.keys[event.code];
+  modalKeysHeld.delete(event.code);
+});
+window.addEventListener("blur", () => {
+  modalKeysHeld.clear();
+  player.clearMovement();
+});
 
 window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-
+  camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-
-  renderer.setSize(window.innerWidth, window.innerHeight);
-
-  // Update the background even when gameplay is paused.
-  if (!loadingScreen.active) {
-    renderer.render(world.scene, camera);
-  }
+  renderer.setSize(innerWidth, innerHeight);
+  if (state.ready) renderGame();
 });
 
-// ==========================================
-// PREPARE GAME
-// ==========================================
+document.addEventListener("visibilitychange", () => {
+  previousTime = performance.now();
+  horror.fatal.setHidden(document.hidden);
+});
+window.addEventListener("pagehide", (event) => {
+  if (state.ready && !state.intro && !state.ending && !horror.preview && !saveManager.resetting) saveManager.savePlayer(camera);
+  if (!event.persisted) horror.ghost.dispose();
+});
 
 async function prepareGame() {
   try {
-    await assets.waitUntilReady();
-
-    // Wait for textures and other resources
-    // registered with THREE.LoadingManager.
-    await new Promise((resolve) => {
-      const manager = assets.manager;
-
-      if (!manager.isLoading) {
-        resolve();
-      } else {
-        manager.onLoad = resolve;
-      }
-    });
+    const loaded = await Promise.allSettled([audio.preload(OFFICE_AUDIO), horror.ghost.load(), assets.waitUntilReady()]);
+    if (loaded[1].status === "rejected") console.error("Apparition model unavailable:", loaded[1].reason);
+    horror.prepare();
+    chapter.prepare();
 
     loadingScreen.setStatus("Preparing graphics...");
-
     world.scene.updateMatrixWorld(true);
-
-    // Precompile shaders to reduce initial stuttering.
     await renderer.compileAsync(world.scene, camera);
-
-    renderer.render(world.scene, camera);
-
-    console.log("Cached assets:", assets.getStats());
-
+    if (horror.ghost.model && !state.ending) await renderer.compileAsync(horror.ghost.model, camera, horror.fatal.closeup);
+    renderGame();
     await loadingScreen.finish();
+    previousTime = performance.now();
+    state.ready = true;
+    horror.fatal.button?.focus({ preventScroll: true });
   } catch (error) {
     console.error("Game initialization failed:", error);
-
     loadingScreen.setStatus("Initialization failed. Reload to retry.");
   }
 }
 
-prepareGame();
-
-// ==========================================
-// GAME LOOP
-// ==========================================
+function renderGame() {
+  if (world.shadowsDirty) {
+    renderer.shadowMap.needsUpdate = true;
+    world.shadowsDirty = false;
+  }
+  horror.fatal.render(renderer, world.scene, camera);
+}
 
 let previousTime = performance.now();
-
 let saveTimer = 0;
-
+let focusPending = true;
+const previousPosition = new THREE.Vector3();
 renderer.setAnimationLoop((time) => {
-  const delta = Math.min(Math.max((time - previousTime) / 1000, 0), 0.05);
-
-  // Always update frame time, including when paused.
+  const frameSeconds = Math.max((time - previousTime) / 1000, 0);
+  const delta = Math.min(frameSeconds, 0.15);
   previousTime = time;
+  if (!state.ready) return;
 
-  // Maintain canvas focus whenever gameplay allows it.
-  pointerLock.update();
-
-  // ========================================
-  // LOADING
-  // ========================================
-
-  if (loadingScreen.active) {
+  if (state.ending) {
+    focusPending = true;
+    if (horror.fatal.update(frameSeconds)) renderGame();
     return;
   }
 
-  // ========================================
-  // INTRODUCTION
-  // ========================================
-
-  if (intro.active) {
-    renderer.render(world.scene, camera);
-
-    return;
-  }
-
-  // ========================================
-  // DOCUMENT INSPECTION
-  // ========================================
-
-  if (inspection.active || terminal.active) {
-    // Freeze all gameplay simulation.
-    player.keys = {};
-
-    player.velocity?.set(0, 0, 0);
-
-    audio.stop("footsteps");
-
-    // Hide the interaction prompt.
+  if (!state.active) {
+    focusPending = true;
+    footsteps.stop();
     interaction.update();
-
-    // Keep the office visible behind the document.
-    renderer.render(world.scene, camera);
-
+    cassette.update(delta);
+    if (storage.update(delta)) renderGame();
+    horror.update(delta);
+    chapter.update(delta);
     return;
   }
-
-  // ========================================
-  // PAUSE MENU
-  // ========================================
-
-  if (pauseMenu.paused) {
-    audio.stop("footsteps");
-
-    interaction.update();
-
-    return;
+  if (focusPending) {
+    pointerLock.focusCanvas();
+    focusPending = false;
   }
 
-  // ========================================
-  // INACTIVE GAMEPLAY
-  // ========================================
-
-  // Never update gameplay without mouse capture.
-  if (!isGameplayActive()) {
-    player.keys = {};
-
-    player.velocity?.set(0, 0, 0);
-
-    audio.stop("footsteps");
-
-    interaction.update();
-
-    renderer.render(world.scene, camera);
-
-    return;
-  }
-
-  // ========================================
-  // HEAD BOB RESET
-  // ========================================
-
+  previousPosition.copy(camera.position);
   headBob.reset();
+  safe.update(delta);
+  storage.update(delta);
+  if (!office.power.finalBlackout) for (const light of flickeringLights) light.update(delta);
 
-  // ========================================
-  // DOOR ANIMATIONS
-  // ========================================
-
-  for (const door of doors) {
-    door.update(delta);
-  }
-
-  // ========================================
-  // ENVIRONMENTAL LIGHTS
-  // ========================================
-
-  for (const light of flickeringLights) {
-    light.update(delta);
-  }
-
-  // ========================================
-  // PLAYER MOVEMENT
-  // ========================================
-
-  player.update(delta);
-
-  // ========================================
-  // FOOTSTEPS
-  // ========================================
-
+  // Keep movement collision steps short at low frame rates without slowing
+  // the active gameplay clock or the rest of the scene simulation.
+  const steps = Math.max(1, Math.ceil(delta / 0.04));
+  for (let step = 0; step < steps; step += 1) player.update(delta / steps);
   footsteps.update(delta);
-
-  // ========================================
-  // HEAD BOB
-  // ========================================
-
   headBob.update(delta);
-
-  // ========================================
-  // INTERACTIONS
-  // ========================================
-
-  interaction.update();
-
-  // ========================================
-  // OBJECTIVES
-  // ========================================
-
-  objectives.update(delta);
-
-  // ========================================
-  // HORROR SEQUENCE
-  // ========================================
-
-  horrorDirector.update(delta);
-
-  // ========================================
-  // FLASHLIGHT
-  // ========================================
-
   flashlight.update(delta);
+  // Commit a geometric escape before evaluating the hunt's fatal deadline.
+  chapter.update(delta, previousPosition);
+  horror.update(delta);
+  if (state.ending) footsteps.stop();
+  interaction.update();
+  objectives.update(delta);
+  renderGame();
 
-  // ========================================
-  // AUTOSAVE
-  // ========================================
-
+  if (state.ending || horror.preview) return;
   saveTimer += delta;
-
   if (saveTimer >= 3) {
     saveTimer = 0;
-
-    saveManager.savePlayer(camera);
-  }
-
-  // ========================================
-  // RENDER
-  // ========================================
-
-  renderer.render(world.scene, camera);
-});
-
-// ==========================================
-// SAVE ON PAGE EXIT
-// ==========================================
-
-window.addEventListener("pagehide", () => {
-  if (!intro.active) {
     saveManager.savePlayer(camera);
   }
 });
 
-// ==========================================
-// RESET GAME
-// ==========================================
-
-window.resetGame = () => {
-  saveManager.reset();
-};
-
-// ==========================================
-// DEVELOPER COMMANDS
-// ==========================================
+prepareGame();
 
 if (import.meta.env.DEV) {
-  window.testHorror = () => {
-    if (horrorDirector.phase !== "waiting") {
-      console.warn("Encounter is active or already completed.");
-
-      return;
-    }
-
-    horrorDirector.timer = 60;
+  const test = (id, options) => horror.test(id, options);
+  const testRelease = (options) => {
+    if (!horror.prepareFinale(options)) return false;
+    chapter.collectKey();
+    return true;
   };
-
-  window.unlockOfficeDoor = () => {
-    doors[0]?.unlock();
-  };
-
-  window.lockOfficeDoor = () => {
-    doors[0]?.lock();
-  };
-
-  window.resetHorror = () => {
-    if (
-      horrorDirector.phase !== "waiting" &&
-      horrorDirector.phase !== "completed"
-    ) {
-      horrorDirector.restoreEnvironment();
-    }
-
-    const completed = saveManager.get("completedEncounters") || [];
-
-    saveManager.set(
-      "completedEncounters",
-      completed.filter((id) => id !== "officeBlackout"),
-    );
-
-    horrorDirector.setPhase("waiting");
-  };
+  Object.assign(window, {
+    testHorrorEvent: test,
+    advanceHorrorTime: (seconds, options) => horror.setTime(horror.timeline.activeTime + seconds, options),
+    setHorrorTime: (seconds, options) => horror.setTime(seconds, options),
+    getHorrorState: () => horror.snapshot(),
+    resetHorrorEvents: (options) => horror.resetEvents(options),
+    resumeHorrorSchedule: () => horror.setPreview(false),
+    testBlackout: (options) => test("blackout", options),
+    testApparition: (options) => test("blackout", options),
+    testCupFall: (options) => test("cupFall", options),
+    testCorridorPresence: (options) => test("corridorPresence", options),
+    testDoorBanging: (options) => test("doorBanging", options),
+    testGhostWalking: (options) => test("ghostWalking", options),
+    testGhostRunning: (options) => test("ghostRunning", options),
+    testFlashlightMalfunction: (options) => test("flashlightMalfunction", options),
+    testFinalBlackout: (options) => test("finalSilence", options),
+    testHuntingPhase: (options) => horror.testHunt(options),
+    getHuntingState: () => horror.huntSnapshot(),
+    testHuntingApparition: (level, options) => horror.testHuntAppearance(level, options),
+    testGhostSmoke: (options) => horror.testHuntAppearance(4, { ...options, isolate: "smoke" }),
+    testGhostParticles: (options) => horror.testHuntAppearance(4, { ...options, isolate: "embers" }),
+    testLowGrowl: (options) => horror.testHuntAppearance(4, options),
+    testFatalEncounter: (options) => horror.testFatal(false, options),
+    testGameOver: (options) => horror.testFatal(true, options),
+    advanceHuntingTime: (seconds, options) => horror.advanceHunt(seconds, options),
+    resetHuntingPhase: (options) => horror.resetHunt(options),
+    getOfficeExitState: () => chapter.snapshot(),
+    testAutomaticDoorRelease: testRelease,
+    testKeyBeforeHorror: ({ persist = false } = {}) => persist && horror.canPreview() &&
+      horror.timeline.activeTime < HORROR.departureTime && horror.setPreview(false) && chapter.collectKey(),
+    testHorrorBeforeKey: (options) => !objectives.has("officeKeyCollected") && horror.prepareFinale(options),
+    testDoorwayCrossing: ({ persist = false } = {}) => {
+      if (!persist || state.ending || chapter.progress.phase !== DoorPhase.OPEN) return false;
+      const { x, z } = OFFICE.doorway;
+      player.clearMovement();
+      camera.position.set(x + 0.12, player.height, z - 0.75);
+      camera.lookAt(x + 0.12, player.height, z + 1);
+      return true;
+    },
+    testDoorSlam: ({ persist = false } = {}) => {
+      if (!persist || chapter.progress.phase !== DoorPhase.EXIT_COMMITTED) return false;
+      chapter.progress.elapsed = DOOR_TIMING.afterCrossing;
+      return true;
+    },
+    testPermanentSeal: () => {
+      if (chapter.progress.phase !== DoorPhase.SEALED) return false;
+      chapter.interact();
+      return chapter.snapshot();
+    },
+    getInvestigationState: () => structuredClone({
+      ...saveManager.data,
+      player: playerSnapshot(camera),
+      door: chapter.snapshot(),
+      cassette: {
+        owned: objectives.has("cassetteCollected"),
+        inserted: objectives.has("cassetteInserted"),
+        clueDiscovered: objectives.has("cassetteClueRead"),
+      },
+      safeAnimation: safe.action && { time: safe.action.time, duration: safe.action.getClip().duration },
+      gameplayActive: state.active,
+    }),
+    resetInvestigation: ({ persist = false } = {}) => persist && saveManager.reset(),
+    unlockOfficeDoor: testRelease,
+  });
 }

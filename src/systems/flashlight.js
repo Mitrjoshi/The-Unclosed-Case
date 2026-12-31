@@ -22,23 +22,6 @@ export class Flashlight {
 
     world.scene.add(this.light);
     world.scene.add(this.light.target);
-
-    window.addEventListener("keydown", (event) => {
-      if (document.body.classList.contains("game-inspecting")) {
-        return;
-      }
-
-      if (
-        document.body.classList.contains("game-paused") ||
-        document.querySelector(".intro-overlay")
-      ) {
-        return;
-      }
-
-      if (event.code === "KeyF" && !event.repeat) {
-        this.toggle();
-      }
-    });
   }
 
   toggle() {
@@ -46,6 +29,7 @@ export class Flashlight {
 
     if (!this.enabled) {
       this.light.intensity = 0;
+      this.stopMalfunction();
     } else if (!this.malfunctioning) {
       this.light.intensity = this.originalIntensity;
     }
@@ -81,7 +65,7 @@ export class Flashlight {
 
     this.flickerTimer = 0;
 
-    this.nextFlicker = 0.08 + Math.random() * 0.45;
+    this.nextFlicker = 0.13 + Math.random() * 0.22;
 
     const random = Math.random();
 
@@ -99,10 +83,12 @@ export class Flashlight {
   }
 
   startMalfunction() {
+    if (!this.enabled) return false;
     this.malfunctioning = true;
 
     this.flickerTimer = 0;
     this.nextFlicker = 0;
+    return true;
   }
 
   stopMalfunction() {

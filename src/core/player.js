@@ -21,61 +21,39 @@ export class Player {
     camera.position.set(0, this.height, 1.5);
 
     this.controls = new PointerLockControls(camera, renderer.domElement);
+    this.bounds = new THREE.Box3();
+    this.forward = new THREE.Vector3();
+    this.right = new THREE.Vector3();
+    this.movement = new THREE.Vector3();
+    this.nextPosition = new THREE.Vector3();
+  }
 
-    renderer.domElement.addEventListener("click", () => {
-      this.controls.lock();
-    });
+  clearMovement() {
+    this.keys = {};
+    this.velocity.set(0, 0, 0);
+  }
 
-    window.addEventListener("keydown", (event) => {
-      this.keys[event.code] = true;
-    });
-
-    window.addEventListener("keyup", (event) => {
-      this.keys[event.code] = false;
-    });
-
-    window.addEventListener("blur", () => {
-      this.keys = {};
-    });
+  getBounds(position = this.camera.position) {
+    this.bounds.min.set(position.x - this.radius, position.y - this.height + 0.05, position.z - this.radius);
+    this.bounds.max.set(position.x + this.radius, position.y + 0.1, position.z + this.radius);
+    return this.bounds;
   }
 
   collides(position) {
-    const box = new THREE.Box3(
-      new THREE.Vector3(
-        position.x - this.radius,
-        position.y - this.height + 0.05,
-        position.z - this.radius,
-      ),
-      new THREE.Vector3(
-        position.x + this.radius,
-        position.y + 0.1,
-        position.z + this.radius,
-      ),
-    );
-
-    return this.world.colliders.some((collider) => collider.intersectsBox(box));
+    const bounds = this.getBounds(position);
+    return this.world.colliders.some((collider) => collider.intersectsBox(bounds));
   }
 
   update(delta) {
-    if (
-      document.body.classList.contains("game-paused") ||
-      document.body.classList.contains("game-inspecting")
-    ) {
-      return;
-    }
-
-    const forward = new THREE.Vector3();
+    const { forward, right, movement, nextPosition } = this;
 
     this.camera.getWorldDirection(forward);
 
     forward.y = 0;
     forward.normalize();
 
-    const right = new THREE.Vector3()
-      .crossVectors(forward, this.camera.up)
-      .normalize();
-
-    const movement = new THREE.Vector3();
+    right.crossVectors(forward, this.camera.up).normalize();
+    movement.set(0, 0, 0);
 
     if (this.keys.KeyW) movement.add(forward);
     if (this.keys.KeyS) movement.sub(forward);
@@ -98,24 +76,22 @@ export class Player {
       this.velocity.set(0, 0, 0);
     }
 
-    const displacement = this.velocity.clone().multiplyScalar(delta);
-
     // X-axis collision
-    const nextX = this.camera.position.clone();
-    nextX.x += displacement.x;
+    nextPosition.copy(this.camera.position);
+    nextPosition.x += this.velocity.x * delta;
 
-    if (!this.collides(nextX)) {
-      this.camera.position.x = nextX.x;
+    if (!this.collides(nextPosition)) {
+      this.camera.position.x = nextPosition.x;
     } else {
       this.velocity.x = 0;
     }
 
     // Z-axis collision
-    const nextZ = this.camera.position.clone();
-    nextZ.z += displacement.z;
+    nextPosition.copy(this.camera.position);
+    nextPosition.z += this.velocity.z * delta;
 
-    if (!this.collides(nextZ)) {
-      this.camera.position.z = nextZ.z;
+    if (!this.collides(nextPosition)) {
+      this.camera.position.z = nextPosition.z;
     } else {
       this.velocity.z = 0;
     }

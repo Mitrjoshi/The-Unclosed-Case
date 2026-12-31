@@ -1,11 +1,10 @@
 import * as THREE from "three";
 
 export class HeadBob {
-  constructor(camera, player) {
+  constructor(camera, height) {
     this.camera = camera;
-    this.player = player;
 
-    this.baseHeight = camera.position.y;
+    this.baseHeight = height;
     this.previousPosition = camera.position.clone();
 
     this.time = 0;
@@ -27,7 +26,7 @@ export class HeadBob {
       this.camera.position.z - this.previousPosition.z,
     );
 
-    const moving = this.player.controls.isLocked && distance > 0.0005;
+    const moving = distance > 0.0005;
 
     let targetOffset = 0;
 

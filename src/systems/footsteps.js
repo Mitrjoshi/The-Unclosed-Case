@@ -1,9 +1,8 @@
 import * as THREE from "three";
 
 export class Footsteps {
-  constructor(camera, player, audio) {
+  constructor(camera, audio) {
     this.camera = camera;
-    this.player = player;
     this.audio = audio;
 
     this.previousPosition = camera.position.clone();
@@ -22,7 +21,7 @@ export class Footsteps {
 
     const speed = distance / Math.max(delta, 0.001);
 
-    this.moving = this.player.controls.isLocked && speed > 0.1;
+    this.moving = speed > 0.1;
 
     if (this.moving) {
       this.audio.play("footsteps");
@@ -31,5 +30,10 @@ export class Footsteps {
     }
 
     this.previousPosition.copy(this.currentPosition);
+  }
+
+  stop() {
+    this.audio.stop("footsteps");
+    this.previousPosition.copy(this.camera.position);
   }
 }

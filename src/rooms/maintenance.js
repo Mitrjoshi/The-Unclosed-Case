@@ -132,4 +132,5 @@ export function buildMaintenance(world, materials) {
   light.shadow.normalBias = 0.001;
 
   world.scene.add(light);
+  materials.power.addLight(light, "corridor");
 }

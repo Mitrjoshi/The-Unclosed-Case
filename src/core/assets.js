@@ -61,6 +61,7 @@ export async function loadModel(
 
   // Placement group
   const group = new THREE.Group();
+  group.animations = gltf.animations;
 
   group.add(model);
   group.position.set(x, y, z);

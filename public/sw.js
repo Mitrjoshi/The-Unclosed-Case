@@ -1,4 +1,4 @@
-const CACHE_NAME = "unclosed-case-assets-v1";
+const CACHE_NAME = "unclosed-case-assets-v2";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
