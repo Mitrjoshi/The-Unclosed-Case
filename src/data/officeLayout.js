@@ -1,7 +1,7 @@
 export const OFFICE = {
   width: 12,
   depth: 6,
-  height: 4,
+  height: 3.2,
   doorway: { x: -1.5, z: 3, width: 1.1, height: 2.2 },
 };
 
@@ -16,7 +16,12 @@ export const DoorPhase = Object.freeze({
   SEALED: "SEALED",
 });
 
-export const DOOR_TIMING = { release: [1.2, 1.8], opening: 2.65, afterCrossing: 2.5, slam: 0.28 };
+export const DOOR_TIMING = {
+  release: [1.2, 1.8],
+  opening: 2.65,
+  afterCrossing: 2.5,
+  slam: 0.28,
+};
 
 export function createDoorProgress(phase = DoorPhase.LOCKED_NO_KEY) {
   return { phase, elapsed: 0, releaseDelay: 0, opening: 0 };

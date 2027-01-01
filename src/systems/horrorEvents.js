@@ -224,7 +224,11 @@ export class HorrorEvents {
           ...this.flickerSteps(6, 0, true),
           {
             name: "brownout",
-            start: () => { this.power.setSupply(0.22); return 1.4; },
+            start: () => {
+              this.power.disturbCeiling();
+              this.power.setSupply(0.22);
+              return 1.4;
+            },
           },
           {
             name: "failingFluorescent",
@@ -272,6 +276,7 @@ export class HorrorEvents {
         {
           name: "fluorescentDip",
           start: () => {
+            this.power.disturbCeiling();
             if (wholeCircuit || !this.power.ceilingOn) this.power.setSupply(dim);
             this.power.setFluorescent(dim);
             this.audio.play("buzz", true, { offset: index % 2 ? 1.49 : 0.02, duration, fadeOut: 0.04 });
@@ -369,6 +374,7 @@ export class HorrorEvents {
       {
         name: "voltageDrop",
         start: () => {
+          this.power.disturbCeiling();
           this.power.setSupply(0.37);
           return 0.82;
         },
@@ -409,7 +415,7 @@ export class HorrorEvents {
         elapsed += delta;
         if (phase === "dark") {
           if (!seen && elapsed >= blackout.darkMinimum && (elapsed < resolveAt || this.ghost.model?.visible) &&
-              this.ghost.update(delta, this.power.supply <= 0.05)) {
+              this.ghost.update(delta, this.power.supply <= 0.05, this.player)) {
             mark("apparitionSeen");
             seen = true;
             resolveAt = Math.max(blackout.earliestRecovery, elapsed);
@@ -535,7 +541,7 @@ export class HorrorEvents {
       phase: "peripheral",
       update: (delta) => {
         age += delta;
-        return this.ghost.update(delta, this.power.supply <= 0.05) || age >= 5.5;
+        return this.ghost.update(delta, this.power.supply <= 0.05, this.player) || age >= 5.5;
       },
       cleanup: () => {
         this.ghost.hide();

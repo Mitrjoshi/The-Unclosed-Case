@@ -68,6 +68,29 @@ test("a visible nearby apparition resolves on reveal, places one growl, and clea
   assert.ok(!distant.hits.includes("lowGrowl") && !hits.includes("loudGrowl"));
 });
 
+test("an inspection spends apparition opportunities without suppressing invisible audio", () => {
+  const { hunt, hits, progress } = huntFixture({ placed: true });
+  hunt.events.startHuntCue = (id) => ({
+    update: () => false,
+    cleanup: () => hits.push(`stop ${id}`),
+  });
+  const first = progress.schedule.apparitions[0];
+  for (const cue of Object.keys(progress.schedule.cues)) progress.schedule.cues[cue] = Infinity;
+  progress.schedule.cues.ghostWalking = first;
+  hunt.update(first, false);
+  assert.equal(hunt.armed, true);
+  assert.equal(hunt.cue.id, "ghostWalking");
+  assert.ok(!hits.includes("revealed"));
+  hunt.update(HUNT.opportunity + 0.01, false);
+  assert.deepEqual(progress.opportunities, ["missed"]);
+  assert.equal(hunt.cue.id, "ghostWalking");
+
+  const second = progress.schedule.apparitions[1];
+  hunt.update(second - progress.elapsed + 0.01, true);
+  assert.deepEqual(progress.opportunities, ["missed", "seen"]);
+  assert.ok(hits.includes("revealed"));
+});
+
 test("a save retains the hunt schedule and outcomes; near-deadline recovery only tops up once", () => {
   const { hunt, progress, hits } = huntFixture();
   hunt.update(23);

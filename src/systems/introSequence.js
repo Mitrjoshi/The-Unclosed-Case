@@ -1,10 +1,11 @@
 import { OFFICE_AMBIENCE } from "../data/officeAudio.js";
 
 export class IntroSequence {
-  constructor(saveManager, audio, state) {
+  constructor(saveManager, audio, state, onFinish) {
     this.state = state;
     this.audio = audio;
     this.saveManager = saveManager;
+    this.onFinish = onFinish;
 
     this.started = false;
 
@@ -144,6 +145,7 @@ export class IntroSequence {
       this.saveManager.set("introCompleted", true);
 
       this.overlay.remove();
+      this.onFinish();
       this.state.pointerLock.focusCanvas();
     }, 4000);
   }

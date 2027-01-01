@@ -1,3 +1,7 @@
+import { OFFICE } from "../data/officeLayout.js";
+import { AmbientInsects } from "./ambientInsects.js";
+import { HangingLightMotion } from "./hangingLightMotion.js";
+
 export class OfficePower {
   constructor(world, audio) {
     this.world = world;
@@ -10,6 +14,8 @@ export class OfficePower {
     this.fluorescent = 1;
     this.lights = [];
     this.emitters = [];
+    this.hangingLights = [];
+    this.insects = new AmbientInsects(world.scene, OFFICE.height);
     this.originalBackground = world.scene.background?.clone();
   }
 
@@ -22,20 +28,49 @@ export class OfficePower {
     }
   }
 
-  addFixture(model, circuit) {
+  addFixture(model, circuit, prepareMaterial) {
     // Cached model instances share materials. Alter only the office copies,
     // even when the corridor uses the same fluorescent fixture GLB.
     model.traverse((object) => {
       if (!object.isMesh) return;
       const install = (material) => {
-        if (!material.emissive || (!material.emissiveMap && material.emissive.getHex() === 0)) return material;
+        const emits = material.emissive && (material.emissiveMap || material.emissive.getHex() !== 0);
+        if (!emits && !prepareMaterial) return material;
         const local = material.clone();
-        this.emitters.push({ material: local, circuit, original: local.emissiveIntensity });
-        if (this.finalBlackout) local.emissiveIntensity = 0;
+        if (emits) {
+          this.emitters.push({ material: local, circuit, original: local.emissiveIntensity });
+          local.emissiveIntensity *= this.factor(circuit);
+        }
+        prepareMaterial?.(local, object);
         return local;
       };
       object.material = Array.isArray(object.material) ? object.material.map(install) : install(object.material);
     });
+  }
+
+  addHangingFixture(model, source) {
+    const suspension = new HangingLightMotion(model, source, OFFICE.height);
+    this.addFixture(model, "ceiling", (material, mesh) => suspension.pinSuspension(material, mesh));
+    this.hangingLights.push(suspension);
+    this.insects.addFixture(suspension.center);
+    return suspension.bounds;
+  }
+
+  disturbCeiling() {
+    if (this.finalBlackout || this.fatalOverride) return false;
+    for (const suspension of this.hangingLights) suspension.disturb();
+    this.insects.disturb();
+    return this.hangingLights.length > 0;
+  }
+
+  updateEffects(delta) {
+    let moving = false;
+    for (const suspension of this.hangingLights) {
+      if (suspension.update(delta)) moving = true;
+    }
+    // Brief flickers startle the flies. Only a true power loss disperses them.
+    const lit = this.ceilingOn && this.supply > 0.08 && !this.finalBlackout && !this.fatalOverride;
+    return this.insects.update(delta, lit) || moving;
   }
 
   factor(circuit) {
@@ -91,6 +126,7 @@ export class OfficePower {
   setFatalOverride(active) {
     if (this.fatalOverride === active) return;
     this.fatalOverride = active;
+    if (active) this.insects.hide();
     for (const { light, circuit, visible } of this.lights) {
       if (circuit !== "corridor") light.visible = visible && (active || !this.finalBlackout);
     }

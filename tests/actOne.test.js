@@ -139,7 +139,7 @@ function horrorFixture(saved = migrateSave(null)) {
     getBounds: () => new THREE.Box3(new THREE.Vector3(-0.23, 0, 1.25), new THREE.Vector3(0.23, 1.8, 1.75)),
   };
   player.camera.position.set(0, 1.7, 1.5);
-  const state = { active: true, ready: true };
+  const state = { active: true, running: true, ready: true };
   const playing = new Set(OFFICE_AMBIENCE);
   const audio = {
     play: (name, restart, options) => { playing.add(name); return options?.duration ?? 1; },
@@ -199,6 +199,31 @@ test("a preview blackout pauses, resolves without the flashlight, and does not c
   assert.equal(director.snapshot().completed.includes("apparitionSeen"), false);
   assert.equal(saved.horror.activeTime, 0);
   assert.deepEqual(saved.completedEncounters, []);
+});
+
+test("an inspection holds the mandatory clock but cannot block the hunting deadline", () => {
+  const { director, state, saved } = horrorFixture();
+  state.active = false;
+  director.update(5);
+  assert.equal(director.timeline.activeTime, 0);
+  assert.equal(director.testHunt({ persist: true }), true);
+  const hunt = saved.horror.hunt;
+  hunt.elapsed = hunt.deadline - 0.4;
+  let deaths = 0;
+  director.fatal.start = () => { deaths += 1; };
+
+  state.running = false;
+  director.update(5);
+  assert.equal(hunt.elapsed, hunt.deadline - 0.4);
+  assert.equal(deaths, 0);
+
+  state.running = true;
+  director.update(0.2);
+  assert.ok(hunt.elapsed > hunt.deadline - 0.4 && !hunt.dead);
+  director.update(0.25);
+  assert.equal(hunt.elapsed, hunt.deadline);
+  assert.equal(saved.horror.hunt.dead, true);
+  assert.equal(deaths, 1);
 });
 
 test("interrupted encounters reload with normal power and a quiet retry window", () => {

@@ -16,7 +16,7 @@ export class CassetteSystem extends OfficePanel {
   }
 
   open() {
-    if (!super.open()) return;
+    if (!super.open(() => { this.playing = false; })) return;
     this.objectives.record("cassetteDiscovered");
     if (this.objectives.has("cassetteInserted")) this.renderPlayback();
     else this.renderEmpty();

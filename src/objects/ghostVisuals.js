@@ -2,6 +2,29 @@ import * as THREE from "three";
 
 const SMOKE_COUNT = 24;
 const EMBER_COUNT = 60;
+const SMOKE_BANDS = [0.05, 0.44, 0.73];
+const BREATH_TILT = 0.008;
+const LEAN_PER_LEVEL = 0.006;
+const SWAY = 0.032;
+const ROLL = 0.013;
+const BREATH_SCALE = 0.004;
+
+function motionBounds(bounds) {
+  // Enclose the normal pose at maximum breath, roll, lean, and sway.
+  // The same vertical allowance also bounds the lift used to ground the feet.
+  const lean = BREATH_TILT + LEAN_PER_LEVEL * 4;
+  const { x, y, z } = bounds.max;
+  const verticalReach = (ROLL + lean * SWAY) * x + lean * z;
+  const max = new THREE.Vector3(
+    x + ROLL * y + SWAY * z,
+    y + verticalReach * 2,
+    z + (lean * ROLL + SWAY) * x + (lean + ROLL * SWAY) * y,
+  ).multiplyScalar(1 + BREATH_SCALE);
+  return {
+    clearance: new THREE.Box3(new THREE.Vector3(-max.x, 0, -max.z), max),
+    soleBand: verticalReach * 2 + 0.005,
+  };
+}
 
 // Irregular soft-edged density, generated once. All billboards use the same
 // texture; different rotations and overlapping puffs break up the pattern.
@@ -23,7 +46,7 @@ function smokeTexture() {
   return texture;
 }
 
-function particlePool(geometry, count, smoke) {
+function particlePool(geometry, count, smoke, bodySize, face) {
   const attribute = smoke ? THREE.InstancedBufferAttribute : THREE.BufferAttribute;
   const centers = new attribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage);
   const sizes = new attribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
@@ -34,80 +57,90 @@ function particlePool(geometry, count, smoke) {
   geometry.setAttribute("particleAlpha", alphas);
   geometry.setAttribute("particleVariation", variations);
   const particles = Array.from({ length: count }, () => ({}));
-  return { centers, sizes, alphas, variations, particles, smoke };
+  return { centers, sizes, alphas, variations, particles, smoke, bodySize, face };
 }
 
-function seed(particle, smoke, scatter) {
+function seed(pool, index, scatter) {
+  const { particles, smoke, bodySize, face, fatal } = pool;
+  const particle = particles[index];
   particle.life = 1.15 + Math.random() * (smoke ? 1.45 : 2.0);
   particle.age = scatter ? Math.random() * particle.life : 0;
   particle.angle = Math.random() * Math.PI * 2;
-  particle.radius = 0.21 + Math.random() * 0.37;
-  particle.height = 0.13 + Math.random() * 1.68;
-  particle.rise = 0.12 + Math.random() * 0.24;
+  particle.radius = 0.23 + Math.random() * 0.37;
+  particle.rise = (0.046 + Math.random() * 0.057) * bodySize.y;
+  const stratum = (index + Math.random()) / particles.length;
+  let height = 0.04 + stratum * 0.90;
+  if (fatal) height = face.y / bodySize.y - 0.27 + stratum * 0.36;
+  else if (smoke) {
+    // Clusters at the legs, shoulders, and crown, with drift between them.
+    const base = SMOKE_BANDS[index % SMOKE_BANDS.length];
+    height = base + Math.random() * 0.21;
+  }
+  particle.height = height * bodySize.y - particle.rise * particle.age;
   particle.spin = (Math.random() - 0.5) * 1.9;
-  particle.size = smoke ? 0.49 + Math.random() * 0.59 : 0.005 + Math.random() * 0.013;
+  particle.size = smoke ? (0.18 + Math.random() * 0.19) * bodySize.y : 0.006 + Math.random() * 0.014;
   particle.shade = Math.random() ** 3;
   particle.alpha = smoke ? 0.24 + Math.random() * 0.32 : 0.12 + Math.random() * 0.33;
 }
 
 function animatePool(pool, delta, intensity) {
-  const { centers, sizes, alphas, variations, particles, smoke } = pool;
+  const { centers, sizes, alphas, variations, particles, smoke, bodySize, fatal } = pool;
   for (let i = 0; i < particles.length; i += 1) {
     const particle = particles[i];
     particle.age += delta;
-    if (particle.age >= particle.life) seed(particle, smoke, false);
+    if (particle.age >= particle.life) seed(pool, i, false);
     const { age, life, radius, spin, angle } = particle;
     const drift = angle + spin * age * 0.44;
     const spread = radius * (0.90 + 0.24 * age);
-    centers.setXYZ(i,
-      Math.cos(drift) * spread + Math.sin(age * 3.2 + angle) * 0.074,
-      particle.height + particle.rise * age,
-      Math.sin(drift) * spread * 0.73 + Math.cos(age * 1.8 + angle) * 0.061,
-    );
+    const height = particle.height + particle.rise * age;
+    centers.setXYZ(i, Math.cos(drift) * spread * bodySize.x + Math.sin(age * 3.2 + angle) * 0.074,
+      height, Math.sin(drift) * spread * bodySize.z + Math.cos(age * 1.8 + angle) * 0.061);
     sizes.setX(i, particle.size * (smoke ? 0.80 + age * 0.29 : 1));
     const fade = Math.min(1, age * 6.5, (life - age) * 2.4);
-    alphas.setX(i, Math.min(0.84, fade * particle.alpha * intensity));
+    const ceilingFade = fatal ? 1 : 1 - THREE.MathUtils.smoothstep(height, bodySize.y * 0.96, bodySize.y * 1.04);
+    alphas.setX(i, Math.min(0.84, fade * ceilingFade * particle.alpha * intensity));
     variations.setX(i, smoke ? angle + spin * age : particle.shade);
   }
   centers.needsUpdate = sizes.needsUpdate = alphas.needsUpdate = variations.needsUpdate = true;
 }
 
 export class GhostVisuals {
-  constructor(root) {
+  constructor(root, bounds, face) {
     this.root = root;
-    // The supplied Black Demon GLB has 17 static meshes and no clips or
-    // skeleton. Offset one outer pose group so the imported seams stay aligned.
+    const size = bounds.getSize(new THREE.Vector3());
+    const { clearance, soleBand } = motionBounds(bounds);
+    this.clearance = clearance;
+    // The supplied GLB has two static meshes and no rig. Pose one outer
+    // group, keeping the model's geometry and imported parts intact.
     this.body = new THREE.Group();
     const imported = root.children[0];
     this.body.add(imported);
     root.add(this.body);
-    const materials = new Map();
+    this.silhouette = new THREE.MeshBasicMaterial({
+      color: 0x000000, side: THREE.DoubleSide, toneMapped: false, fog: false,
+    });
+    this.meshes = [];
+    const soles = [];
+    const vertex = new THREE.Vector3();
+    const toLocal = new THREE.Matrix4();
+    root.updateWorldMatrix(true, true);
+    const inverse = root.matrixWorld.clone().invert();
     this.body.traverse((mesh) => {
       if (!mesh.isMesh) return;
-      const matte = (material) => {
-        if (!materials.has(material)) {
-          // The gameplay flashlight is much brighter than the close-up rig.
-          // A low-specular local material keeps even a point-blank beam from
-          // turning the demon's dark textures into a white polished surface.
-          const local = new THREE.MeshPhysicalMaterial({
-            map: material.map,
-            normalMap: material.normalMap,
-            normalScale: material.normalScale.clone().multiplyScalar(0.5),
-            aoMap: material.aoMap,
-            aoMapIntensity: material.aoMapIntensity,
-            side: material.side,
-            vertexColors: material.vertexColors,
-            roughness: 0.96,
-            specularIntensity: 0.16,
-          });
-          materials.set(material, { local, tint: material.color.clone() });
-        }
-        return materials.get(material).local;
-      };
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(matte) : matte(mesh.material);
+      const original = mesh.material;
+      const silhouette = Array.isArray(original) ? original.map(() => this.silhouette) : this.silhouette;
+      this.meshes.push({ mesh, original, silhouette });
       mesh.castShadow = mesh.receiveShadow = false;
+      // Only the vertices near the floor can become the contact point during
+      // the small normal tilt. Keep their positions in a reusable buffer.
+      toLocal.multiplyMatrices(inverse, mesh.matrixWorld);
+      const positions = mesh.geometry.attributes.position;
+      for (let index = 0; index < positions.count; index += 1) {
+        vertex.fromBufferAttribute(positions, index).applyMatrix4(toLocal);
+        if (vertex.y <= soleBand) soles.push(vertex.x, vertex.y, vertex.z);
+      }
     });
-    this.materials = [...materials.values()];
+    this.soles = new Float32Array(soles);
 
     const smokeGeometry = new THREE.InstancedBufferGeometry();
     smokeGeometry.setIndex([0, 1, 2, 2, 1, 3]);
@@ -115,22 +148,36 @@ export class GhostVisuals {
       -0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0,
     ], 3));
     smokeGeometry.instanceCount = SMOKE_COUNT;
-    this.smokePool = particlePool(smokeGeometry, SMOKE_COUNT, true);
+    this.smokePool = particlePool(smokeGeometry, SMOKE_COUNT, true, size, face);
     this.texture = smokeTexture();
     this.smoke = new THREE.Mesh(smokeGeometry, new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { densityMap: { value: this.texture } },
+      uniforms: {
+        densityMap: { value: this.texture }, clearFace: { value: false },
+        faceCenter: { value: face }, faceWindow: { value: new THREE.Vector2(0.058, 0.068).multiplyScalar(size.y) },
+      },
       vertexShader: `
         attribute vec3 particleCenter;
         attribute float particleSize, particleAlpha, particleVariation;
+        uniform bool clearFace;
+        uniform vec3 faceCenter;
+        uniform vec2 faceWindow;
         varying vec2 sampleUV;
+        varying vec2 faceOffset;
         varying float alpha;
         void main() {
           float c = cos(particleVariation), s = sin(particleVariation);
           vec2 corner = mat2(c, s, -s, c) * position.xy;
           vec4 center = modelViewMatrix * vec4(particleCenter, 1.0);
-          center.xy += corner * particleSize * length(modelMatrix[0].xyz);
+          float scale = length(modelMatrix[0].xyz);
+          center.xy += corner * particleSize * scale;
+          faceOffset = vec2(0.0);
+          if (clearFace) {
+            vec4 face = modelViewMatrix * vec4(faceCenter, 1.0);
+            float ratio = max(0.05, center.z / min(-0.05, face.z));
+            faceOffset = (center.xy - face.xy * ratio) / (faceWindow * scale * ratio);
+          }
           sampleUV = position.xy + 0.5;
           alpha = particleAlpha;
           gl_Position = projectionMatrix * center;
@@ -138,11 +185,14 @@ export class GhostVisuals {
       `,
       fragmentShader: `
         uniform sampler2D densityMap;
+        uniform bool clearFace;
         varying vec2 sampleUV;
+        varying vec2 faceOffset;
         varying float alpha;
         void main() {
           float density = texture2D(densityMap, sampleUV).a;
-          gl_FragColor = vec4(0.0032, 0.0025, 0.0034, alpha * density);
+          if (clearFace) density *= mix(0.07, 1.0, smoothstep(0.70, 1.6, length(faceOffset)));
+          gl_FragColor = vec4(0.0, 0.0, 0.0, alpha * density);
           #include <colorspace_fragment>
         }
       `,
@@ -151,7 +201,7 @@ export class GhostVisuals {
     this.smoke.renderOrder = 1;
 
     const emberGeometry = new THREE.BufferGeometry();
-    this.emberPool = particlePool(emberGeometry, EMBER_COUNT, false);
+    this.emberPool = particlePool(emberGeometry, EMBER_COUNT, false, size, face);
     const screenScale = { value: 500 };
     this.embers = new THREE.Points(emberGeometry, new THREE.ShaderMaterial({
       transparent: true,
@@ -182,14 +232,31 @@ export class GhostVisuals {
         }
       `,
     }));
-    const size = new THREE.Vector2();
+    const drawingBufferSize = new THREE.Vector2();
     this.embers.onBeforeRender = (renderer, scene, camera) => {
-      screenScale.value = renderer.getDrawingBufferSize(size).y * camera.projectionMatrix.elements[5] * 0.5;
+      screenScale.value = renderer.getDrawingBufferSize(drawingBufferSize).y * camera.projectionMatrix.elements[5] * 0.5;
     };
     this.embers.frustumCulled = false;
     this.embers.renderOrder = 2;
-    root.add(this.smoke, this.embers);
+    this.body.add(this.smoke, this.embers);
     this.hide();
+  }
+
+  setDetailed(detailed) {
+    if (this.detailed === detailed) return;
+    this.detailed = detailed;
+    for (const { mesh, original, silhouette } of this.meshes) mesh.material = detailed ? original : silhouette;
+  }
+
+  compileFatal(renderer, camera, scene) {
+    // Three queues compilation synchronously. The ghost stays hidden while
+    // the shaders finish, and its mesh references are restored immediately.
+    this.setDetailed(true);
+    try {
+      return renderer.compileAsync(this.root, camera, scene);
+    } finally {
+      this.setDetailed(false);
+    }
   }
 
   show({ level = 0, duration, advance = 0, fatal = false, isolate } = {}) {
@@ -199,15 +266,28 @@ export class GhostVisuals {
     this.fatal = fatal;
     this.age = 0;
     this.phase = Math.random() * Math.PI * 2;
-    const reflectance = fatal ? 0.58 : 0.058 + (4 - level) * 0.012;
-    for (const { local, tint } of this.materials) local.color.copy(tint).multiplyScalar(reflectance);
-    this.root.visible = true;
+    this.setDetailed(fatal);
+    this.smoke.material.uniforms.clearFace.value = fatal;
     this.smoke.visible = isolate !== "embers";
     this.embers.visible = isolate !== "smoke";
     for (const pool of [this.smokePool, this.emberPool]) {
-      for (const particle of pool.particles) seed(particle, pool.smoke, true);
+      pool.fatal = fatal;
+      for (let index = 0; index < pool.particles.length; index += 1) seed(pool, index, true);
     }
+    this.root.visible = true;
     this.update(0);
+  }
+
+  groundOffset() {
+    this.body.updateMatrix();
+    const matrix = this.body.matrix.elements;
+    const soles = this.soles;
+    let floor = Infinity;
+    for (let index = 0; index < soles.length; index += 3) {
+      const height = matrix[1] * soles[index] + matrix[5] * soles[index + 1] + matrix[9] * soles[index + 2];
+      floor = Math.min(floor, height);
+    }
+    return Number.isFinite(floor) ? -floor : 0;
   }
 
   update(delta) {
@@ -218,11 +298,12 @@ export class GhostVisuals {
     const breath = Math.sin(phase + age * (fatal ? 5.0 : 3.4));
     const surge = fatal ? THREE.MathUtils.smoothstep(age, 0.03, 0.26) : 0;
     this.body.rotation.set(
-      0.008 * breath + 0.006 * level + 0.070 * surge,
-      0.032 * drift + 0.11 * surge * Math.exp(-age * 1.9),
-      0.013 * Math.sin(phase * 2 + age * 1.7) - 0.046 * surge,
+      BREATH_TILT * breath + LEAN_PER_LEVEL * level + 0.070 * surge,
+      SWAY * drift + 0.11 * surge * Math.exp(-age * 1.9),
+      ROLL * Math.sin(phase * 2 + age * 1.7) - 0.046 * surge,
     );
-    this.body.scale.set(1 + 0.006 * breath, 1 + 0.004 * breath, 1 + 0.010 * breath);
+    this.body.scale.setScalar(1 + BREATH_SCALE * breath);
+    this.body.position.y = fatal ? 0 : this.groundOffset();
     this.body.position.z = this.advance ? this.advance * THREE.MathUtils.smoothstep(age, 0, this.duration) : 0;
 
     const arrival = fatal ? 1 : 0.72 + 0.28 * THREE.MathUtils.smoothstep(age, 0, 0.12);
@@ -232,6 +313,7 @@ export class GhostVisuals {
 
   hide() {
     this.root.visible = this.smoke.visible = this.embers.visible = false;
+    this.setDetailed(false);
     this.body.rotation.set(0, 0, 0);
     this.body.position.set(0, 0, 0);
     this.body.scale.setScalar(1);
@@ -242,7 +324,7 @@ export class GhostVisuals {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
-    for (const { local } of this.materials) local.dispose();
+    this.silhouette.dispose();
     this.texture.dispose();
   }
 }

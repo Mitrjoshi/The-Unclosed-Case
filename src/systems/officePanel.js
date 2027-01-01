@@ -21,8 +21,8 @@ export class OfficePanel {
     return this.state.overlay === this.overlay;
   }
 
-  open() {
-    if (!this.state.open(this.overlay)) return false;
+  open(onInterrupt) {
+    if (!this.state.open(this.overlay, onInterrupt)) return false;
     this.closeButton.focus({ preventScroll: true });
     return true;
   }

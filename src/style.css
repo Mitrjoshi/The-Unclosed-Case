@@ -300,7 +300,8 @@ canvas {
 }
 
 .game-paused #crosshair,
-.game-paused .crosshair {
+.game-paused .crosshair,
+.game-paused .interaction-prompt {
   visibility: hidden;
 }
 
@@ -734,6 +735,15 @@ canvas:focus {
   z-index: 9000;
 }
 
+.game-ending .pause-overlay {
+  z-index: 12500;
+}
+
+.pause-panel button:disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
 /* Disable document interactions while paused */
 
 .game-paused .inspection-overlay {
@@ -1058,7 +1068,13 @@ canvas:focus {
   visibility: hidden;
 }
 
+.game-ending .inspection-overlay,
+.game-ending .terminal-overlay {
+  display: none;
+}
+
 .game-ending .crosshair,
+.game-ending .interaction-prompt,
 .game-ending .objective-hud,
 .game-ending .interaction-notification,
 .game-ending .chapter-caption {

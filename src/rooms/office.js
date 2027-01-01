@@ -8,12 +8,31 @@ import { OfficePower } from "../systems/officePower.js";
 
 const deskSurfaceY = 0.9;
 
-export function buildOffice(world, { interaction, audio, inspection, records, storage, terminal, cassette, safe, interactDoor }) {
+export function buildOffice(
+  world,
+  {
+    interaction,
+    audio,
+    inspection,
+    records,
+    storage,
+    terminal,
+    cassette,
+    safe,
+    interactDoor,
+  },
+) {
   const props = {};
+  const apparitionObstacles = [];
   const power = new OfficePower(world, audio);
   const { width, depth, height, doorway } = OFFICE;
   const { x: doorX, z: doorZ, width: doorWidth, height: doorHeight } = doorway;
   const thickness = 0.15;
+  // These obstacles are relevant to a ceiling-height figure without
+  // changing the collision geometry used by the player.
+  const reserveApparitionSpace = (model) => {
+    apparitionObstacles.push(new THREE.Box3().setFromObject(model));
+  };
 
   // ==========================================
   // MATERIALS
@@ -33,17 +52,22 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
       metalness: 0,
     });
     for (const [property, filename] of [
-      ["map", "color.jpg"], ["normalMap", "normal.jpg"], ["roughnessMap", "roughness.jpg"],
+      ["map", "color.jpg"],
+      ["normalMap", "normal.jpg"],
+      ["roughnessMap", "roughness.jpg"],
     ]) {
-      assets.loadTexture(`assets/textures/${folder}/${filename}`).then((texture) => {
-        if (property === "map") texture.colorSpace = THREE.SRGBColorSpace;
-        texture.wrapS = THREE.RepeatWrapping;
-        texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(repeatX, repeatY);
-        texture.anisotropy = 8;
-        material[property] = texture;
-        material.needsUpdate = true;
-      }).catch(console.error);
+      assets
+        .loadTexture(`assets/textures/${folder}/${filename}`)
+        .then((texture) => {
+          if (property === "map") texture.colorSpace = THREE.SRGBColorSpace;
+          texture.wrapS = THREE.RepeatWrapping;
+          texture.wrapT = THREE.RepeatWrapping;
+          texture.repeat.set(repeatX, repeatY);
+          texture.anisotropy = 8;
+          material[property] = texture;
+          material.needsUpdate = true;
+        })
+        .catch(console.error);
     }
     return material;
   }
@@ -347,7 +371,11 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: Math.PI * 1.5,
     scale: 1,
     solid: true,
-  }).then((model) => { props.desk = model; }).catch(console.error);
+  })
+    .then((model) => {
+      props.desk = model;
+    })
+    .catch(console.error);
 
   // Office chair
   loadModel(world, {
@@ -358,7 +386,11 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: -Math.PI * 1.1,
     targetHeight: 1.1,
     solid: true,
-  }).then((model) => { props.chair = model; }).catch(console.error);
+  })
+    .then((model) => {
+      props.chair = model;
+    })
+    .catch(console.error);
 
   // Desk lamp
   loadModel(world, {
@@ -369,7 +401,9 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: Math.PI / 4,
     targetHeight: 0.45,
     solid: false,
-  }).then((model) => power.addFixture(model, "desk")).catch(console.error);
+  })
+    .then((model) => power.addFixture(model, "desk"))
+    .catch(console.error);
 
   // CRT computer
   loadModel(world, {
@@ -399,7 +433,9 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     solid: false,
   })
     .then((model) => {
-      interaction.register(model, "Review case file", () => inspection.open(DOCUMENTS.caseFile, "caseFileInspected"));
+      interaction.register(model, "Review case file", () =>
+        inspection.open(DOCUMENTS.caseFile, "caseFileInspected"),
+      );
     })
     .catch(console.error);
 
@@ -412,9 +448,13 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: -Math.PI / 12,
     targetWidth: 0.6,
     solid: false,
-  }).then((model) => {
-    interaction.register(model, "Examine transfer paperwork", () => records.openTransfer());
-  }).catch(console.error);
+  })
+    .then((model) => {
+      interaction.register(model, "Examine transfer paperwork", () =>
+        records.openTransfer(),
+      );
+    })
+    .catch(console.error);
 
   // Investigation notebook
   loadModel(world, {
@@ -427,7 +467,9 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     solid: false,
   })
     .then((model) => {
-      interaction.register(model, "Read notebook", () => inspection.open(DOCUMENTS.personalNotebook, "notebookInspected"));
+      interaction.register(model, "Read notebook", () =>
+        inspection.open(DOCUMENTS.personalNotebook, "notebookInspected"),
+      );
     })
     .catch(console.error);
 
@@ -440,7 +482,9 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: -Math.PI / 1.5,
     targetHeight: 0.16,
     solid: false,
-  }).then((model) => power.addFixture(model, "equipment")).catch(console.error);
+  })
+    .then((model) => power.addFixture(model, "equipment"))
+    .catch(console.error);
 
   // ==========================================
   // ARCHIVE SECTION
@@ -467,13 +511,19 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
       rotation: -Math.PI / 2.5,
       targetHeight: 1.45,
       solid: true,
-    }).then((model) => {
-      if (z === -1.8) props.cabinet = model;
-      else {
-        storage.registerModel(model);
-        interaction.registerHitbox(world.colliderByObject.get(model), "Inspect filing cabinet", () => storage.open());
-      }
-    }).catch(console.error);
+    })
+      .then((model) => {
+        if (z === -1.8) props.cabinet = model;
+        else {
+          storage.registerModel(model);
+          interaction.registerHitbox(
+            world.colliderByObject.get(model),
+            "Inspect filing cabinet",
+            () => storage.open(),
+          );
+        }
+      })
+      .catch(console.error);
   }
 
   // Archive boxes
@@ -500,9 +550,13 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotationZ: Math.PI,
     targetWidth: 2.4,
     solid: false,
-  }).then((model) => {
-    interaction.register(model, "Examine evidence board", () => records.openBoard());
-  }).catch(console.error);
+  })
+    .then((model) => {
+      interaction.register(model, "Examine evidence board", () =>
+        records.openBoard(),
+      );
+    })
+    .catch(console.error);
 
   // Wall clock
   loadModel(world, {
@@ -551,7 +605,11 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: Math.PI / 3,
     targetHeight: 0.1,
     solid: false,
-  }).then((model) => { props.cup = model; }).catch(console.error);
+  })
+    .then((model) => {
+      props.cup = model;
+    })
+    .catch(console.error);
 
   // ==========================================
   // ENVIRONMENTAL CLUTTER
@@ -629,19 +687,6 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     })
     .catch(console.error);
 
-  // Ceiling light fixtures
-  for (const x of [-4, 0, 4]) {
-    loadModel(world, {
-      url: "assets/models/ceiling-light/ceiling-light.glb",
-      x,
-      y: 2.85,
-      z: 0,
-      rotation: 0,
-      targetWidth: 1.2,
-      solid: false,
-    }).then((model) => power.addFixture(model, "ceiling")).catch(console.error);
-  }
-
   // Light switch near entrance
   loadModel(world, {
     url: "assets/models/light-switch/light-switch.glb",
@@ -686,7 +731,7 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: Math.PI * 1.175,
     targetHeight: 0.45,
     solid: false,
-  }).catch(console.error);
+  }).then(reserveApparitionSpace).catch(console.error);
 
   // Wall ventilation grille
   loadModel(world, {
@@ -697,7 +742,7 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: -Math.PI / 1.85,
     targetWidth: 0.4,
     solid: false,
-  }).catch(console.error);
+  }).then(reserveApparitionSpace).catch(console.error);
 
   // Fire extinguisher near entrance
   loadModel(world, {
@@ -708,7 +753,7 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: Math.PI,
     targetHeight: 0.55,
     solid: false,
-  }).catch(console.error);
+  }).then(reserveApparitionSpace).catch(console.error);
 
   // Combination safe
   loadModel(world, {
@@ -719,10 +764,16 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: -Math.PI / 2,
     targetHeight: 0.85,
     solid: true,
-  }).then((model) => {
-    safe.registerModel(model);
-    interaction.registerHitbox(world.colliderByObject.get(model), "Inspect safe", () => safe.open());
-  }).catch(console.error);
+  })
+    .then((model) => {
+      safe.registerModel(model);
+      interaction.registerHitbox(
+        world.colliderByObject.get(model),
+        "Inspect safe",
+        () => safe.open(),
+      );
+    })
+    .catch(console.error);
 
   // Cracked wall mirror near clock
   loadModel(world, {
@@ -733,27 +784,38 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: 0,
     targetHeight: 0.95,
     solid: false,
-  }).then((model) => {
-    power.addFixture(model, "equipment");
-    const readNote = () => inspection.open(DOCUMENTS.safeInstruction, "safeInstructionRead");
-    const slip = world.box(0.145, 0.102, 0.008, -0.86, 1.29, -2.81, "#aaa08a");
-    slip.rotation.z = -0.13;
-    slip.updateMatrixWorld(true);
-    interaction.register(slip, "Read tucked note", readNote);
-    interaction.register(model, "Examine mirror", readNote);
-  }).catch(console.error);
+  })
+    .then((model) => {
+      power.addFixture(model, "equipment");
+      const readNote = () =>
+        inspection.open(DOCUMENTS.safeInstruction, "safeInstructionRead");
+      const slip = world.box(
+        0.145,
+        0.102,
+        0.008,
+        -0.86,
+        1.29,
+        -2.81,
+        "#aaa08a",
+      );
+      slip.rotation.z = -0.13;
+      slip.updateMatrixWorld(true);
+      interaction.register(slip, "Read tucked note", readNote);
+      interaction.register(model, "Examine mirror", readNote);
+    })
+    .catch(console.error);
 
   // Surveillance camera
   // Ceiling-mounted surveillance camera
   loadModel(world, {
     url: "assets/models/cctv/cctv.glb",
     x: 5.3,
-    y: 2.65,
+    y: 2.8,
     z: -2.5,
     rotation: 0.5,
     targetHeight: 0.35,
     solid: false,
-  }).catch(console.error);
+  }).then(reserveApparitionSpace).catch(console.error);
 
   // Investigation tape recorder
   loadModel(world, {
@@ -764,10 +826,14 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     rotation: Math.PI / 6,
     targetWidth: 0.28,
     solid: false,
-  }).then((model) => {
-    power.addFixture(model, "equipment");
-    interaction.register(model, "Examine cassette recorder", () => cassette.open());
-  }).catch(console.error);
+  })
+    .then((model) => {
+      power.addFixture(model, "equipment");
+      interaction.register(model, "Examine cassette recorder", () =>
+        cassette.open(),
+      );
+    })
+    .catch(console.error);
 
   // Temporary dark exterior
   const exterior = world.box(
@@ -839,29 +905,31 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
   power.addLight(ambient, "fill");
   world.scene.add(ambient);
 
-  // Main ceiling light
-  const light = new THREE.PointLight(0xfff5e8, 65 * debugBrightness, 20, 2);
-  power.addLight(light, "ceiling");
-
-  light.position.set(0, 2.75, 0);
-  light.castShadow = false;
-
-  world.scene.add(light);
-
-  // Additional ceiling fill lights
-  for (const x of [-4, 4]) {
-    const fillLight = new THREE.PointLight(
-      0xffffff,
-      25 * debugBrightness,
-      10,
+  // Keep the original point lights and their resting positions, but let
+  // each one follow its own suspended fixture.
+  const tubeHeight = height - 0.35;
+  for (const x of [0, -4, 4]) {
+    const main = x === 0;
+    const source = new THREE.PointLight(
+      main ? 0xfff5e8 : 0xffffff,
+      (main ? 65 : 25) * debugBrightness,
+      main ? 20 : 10,
       2,
     );
-    power.addLight(fillLight, "ceiling");
-
-    fillLight.position.set(x, 2.7, 0);
-    fillLight.castShadow = false;
-
-    world.scene.add(fillLight);
+    source.position.set(x, tubeHeight - (main ? 0.10 : 0.15), 0);
+    source.castShadow = false;
+    power.addLight(source, "ceiling");
+    world.scene.add(source);
+    loadModel(world, {
+      url: "assets/models/ceiling-light/ceiling-light.glb",
+      x,
+      y: tubeHeight,
+      z: 0,
+      targetWidth: 1.2,
+      solid: false,
+    }).then((model) => {
+      apparitionObstacles.push(power.addHangingFixture(model, source));
+    }).catch(console.error);
   }
 
   return {
@@ -870,5 +938,6 @@ export function buildOffice(world, { interaction, audio, inspection, records, st
     ceilingMaterial,
     props,
     power,
+    apparitionObstacles,
   };
 }

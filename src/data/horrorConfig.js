@@ -18,7 +18,7 @@ export const HORROR = {
   interruptedRecovery: 1.2,
   blackout: { darkMinimum: 5.5, search: 18, hold: 3, earliestRecovery: 17, maximum: 27 },
   finale: { prelude: [3.3, 5.1], lastFlicker: 267, traceTime: 2.5 },
-  apparition: { height: 2.02, visible: 0.29, sample: 0.075, rearm: 8, strongCone: 0.58, revealCone: 0.86 },
+  apparition: { roomHeightFraction: 0.94, visible: 0.29, sample: 0.075, rearm: 8, strongCone: 0.58, revealCone: 0.86 },
   cup: { slide: 0.62, gravity: 9.81, forwardSpeed: 0.53, angularSpeed: 7, bounce: 0.18 },
   chair: { movement: [[0, 0, 0.18], [-0.12, 0, 0.14], [0.12, 0, 0.14]], duration: 1.65 },
   corridor: { start: 9.05, end: 3.6, stepSpeed: 1.03, slowStepSpeed: 0.85, breath: 4.2, heavyBreath: 5.4 },
@@ -60,13 +60,13 @@ export const HUNT_CUES = [
 
 // Yaw is in world space. The imported ghost's forward side is +Z.
 export const APPARITION_ANCHORS = [
-  { position: [-1.55, 0.02, 2.46], yaw: Math.PI, min: 1.65, max: 6.8, targets: [0.52, 0.76, 0.91] },
-  { position: [-4.85, 0.02, -1.4], yaw: Math.PI / 3, min: 1.75, max: 6.5, targets: [0.52, 0.78, 0.91] },
-  { position: [4.52, 0.02, -1.42], yaw: -Math.PI / 3, min: 1.8, max: 7.1, targets: [0.48, 0.75, 0.91] },
-  { position: [-4.7, 0.02, 2.13], yaw: Math.PI * 0.72, min: 1.8, max: 7, targets: [0.53, 0.77, 0.92] },
-  { position: [3.62, 0.02, -2.36], yaw: -Math.PI / 4, min: 1.75, max: 6.9, targets: [0.52, 0.76, 0.90] },
-  { position: [4.08, 0.02, 1.16], yaw: -Math.PI / 1.7, min: 1.7, max: 6.8, targets: [0.54, 0.77, 0.92] },
-  { position: [-1.77, 0.02, -2.42], yaw: Math.PI / 8, min: 1.8, max: 6.8, targets: [0.51, 0.76, 0.9] },
+  { x: -1.55, z: 1.78, yaw: Math.PI, min: 1.65, max: 6.8 },
+  { x: -2.15, z: 0.10, yaw: Math.PI / 3, min: 1.75, max: 6.5 },
+  { x: 4.17, z: -1.73, yaw: -Math.PI / 3, min: 1.8, max: 7.1 },
+  { x: -3.83, z: 1.67, yaw: Math.PI * 0.72, min: 1.8, max: 7 },
+  { x: 2.19, z: -1.78, yaw: -Math.PI / 4, min: 1.75, max: 6.9 },
+  { x: 1.78, z: -0.32, yaw: -Math.PI / 1.7, min: 1.7, max: 6.8 },
+  { x: -1.21, z: -1.78, yaw: Math.PI / 8, min: 1.8, max: 6.8 },
 ];
 
 export const OFFICE_AUDIO_PATHS = [

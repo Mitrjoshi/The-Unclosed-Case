@@ -41,10 +41,10 @@ export const OFFICE_AUDIO = {
   insideBreath: cue("ghost-breathing.mp3", 0.22, { position: [0, 1.35, 0], refDistance: 1.4 }),
   insideKnock: cue("door-knock.mp3", 0.24, { position: [4.85, 1.18, -2.78], refDistance: 1.8 }),
   huntHeavyBreath: cue("heavy-breathing.mp3", 0.24, { position: [0, 1.35, 0], refDistance: 1.45, group: "hunt" }),
-  // Source true peaks: -4.3 and -0.2 dBTP. Keep the near-field stereo
+  // Source true peaks: -4.3 and -0.4 dBTP. Keep the near-field stereo
   // attack at about -13 dBTP after the listener gain, before device volume.
   lowGrowl: cue("low-growl.mp3", 0.64, { position: [0, 1.55, 0], refDistance: 1.25, rolloff: 1.15, group: "hunt" }),
-  loudGrowl: { file: "loud-growl.mp3", volume: 0.29, group: "fatal" },
+  loudGrowl: { file: "loud-growl.mp3?v=2", volume: 0.29, group: "fatal" },
 };
 
 export const ELECTRICAL_LOOPS = ["hum", "fluorescent"];

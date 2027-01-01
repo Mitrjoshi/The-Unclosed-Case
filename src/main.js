@@ -88,8 +88,6 @@ const records = new EvidencePanel(state, objectives, saveManager);
 const storage = new StorageDrawer(state, objectives, world);
 const safe = new SafeSystem(state, objectives, world, () => chapter.collectKey());
 const cassette = new CassetteSystem(state, objectives, saveManager, audio);
-if (!saveManager.get("horror").hunt?.dead) new IntroSequence(saveManager, audio, state);
-new PauseMenu(player, audio, saveManager, state);
 const flashlight = new Flashlight(camera, world, audio);
 const footsteps = new Footsteps(camera, audio);
 const headBob = new HeadBob(camera, player.height);
@@ -108,6 +106,22 @@ const chapter = new ChapterTransition({
 });
 
 const modalKeysHeld = new Set();
+let previousTime = performance.now();
+const saveProgress = () => !horror.preview && !state.ending && saveManager.savePlayer(camera);
+const pauseMenu = new PauseMenu({
+  player, audio, state, saveProgress,
+  restart: () => saveManager.reset(),
+  onChange: () => {
+    modalKeysHeld.clear();
+    previousTime = performance.now();
+  },
+});
+if (!saveManager.get("horror").hunt?.dead) {
+  new IntroSequence(saveManager, audio, state, () => {
+    if (document.hidden || !document.hasFocus()) pauseMenu.pause();
+  });
+}
+
 window.addEventListener("keydown", (event) => {
   if (event.repeat && modalKeysHeld.has(event.code)) {
     event.preventDefault();
@@ -133,11 +147,6 @@ window.addEventListener("keyup", (event) => {
   delete player.keys[event.code];
   modalKeysHeld.delete(event.code);
 });
-window.addEventListener("blur", () => {
-  modalKeysHeld.clear();
-  player.clearMovement();
-});
-
 window.addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -145,12 +154,7 @@ window.addEventListener("resize", () => {
   if (state.ready) renderGame();
 });
 
-document.addEventListener("visibilitychange", () => {
-  previousTime = performance.now();
-  horror.fatal.setHidden(document.hidden);
-});
 window.addEventListener("pagehide", (event) => {
-  if (state.ready && !state.intro && !state.ending && !horror.preview && !saveManager.resetting) saveManager.savePlayer(camera);
   if (!event.persisted) horror.ghost.dispose();
 });
 
@@ -164,7 +168,7 @@ async function prepareGame() {
     loadingScreen.setStatus("Preparing graphics...");
     world.scene.updateMatrixWorld(true);
     await renderer.compileAsync(world.scene, camera);
-    if (horror.ghost.model && !state.ending) await renderer.compileAsync(horror.ghost.model, camera, horror.fatal.closeup);
+    if (!state.ending) await horror.ghost.visuals?.compileFatal(renderer, camera, horror.fatal.closeup);
     renderGame();
     await loadingScreen.finish();
     previousTime = performance.now();
@@ -184,8 +188,15 @@ function renderGame() {
   horror.fatal.render(renderer, world.scene, camera);
 }
 
-let previousTime = performance.now();
 let saveTimer = 0;
+function autosave(delta) {
+  if (horror.preview) return;
+  saveTimer += delta;
+  if (saveTimer < 3) return;
+  saveTimer = 0;
+  saveProgress();
+}
+
 let focusPending = true;
 const previousPosition = new THREE.Vector3();
 renderer.setAnimationLoop((time) => {
@@ -193,6 +204,12 @@ renderer.setAnimationLoop((time) => {
   const delta = Math.min(frameSeconds, 0.15);
   previousTime = time;
   if (!state.ready) return;
+
+  // An actual pause freezes simulation and leaves audio at its current offset.
+  if (state.paused || document.hidden) {
+    focusPending = true;
+    return;
+  }
 
   if (state.ending) {
     focusPending = true;
@@ -204,10 +221,19 @@ renderer.setAnimationLoop((time) => {
     focusPending = true;
     footsteps.stop();
     interaction.update();
-    cassette.update(delta);
-    if (storage.update(delta)) renderGame();
+    const apparitionWasVisible = horror.ghost.model?.visible;
+    if (horror.hunting) flashlight.update(delta);
     horror.update(delta);
+    if (state.ending) {
+      renderGame();
+      return;
+    }
+    cassette.update(delta);
+    const drawerMoved = storage.update(delta);
+    const effectsMoved = horror.hunting && office.power.updateEffects(delta);
+    if (drawerMoved || effectsMoved || apparitionWasVisible) renderGame();
     chapter.update(delta);
+    if (horror.hunting) autosave(delta);
     return;
   }
   if (focusPending) {
@@ -231,17 +257,15 @@ renderer.setAnimationLoop((time) => {
   // Commit a geometric escape before evaluating the hunt's fatal deadline.
   chapter.update(delta, previousPosition);
   horror.update(delta);
-  if (state.ending) footsteps.stop();
+  if (state.ending) {
+    renderGame();
+    return;
+  }
+  office.power.updateEffects(delta);
   interaction.update();
   objectives.update(delta);
   renderGame();
-
-  if (state.ending || horror.preview) return;
-  saveTimer += delta;
-  if (saveTimer >= 3) {
-    saveTimer = 0;
-    saveManager.savePlayer(camera);
-  }
+  autosave(delta);
 });
 
 prepareGame();
@@ -269,8 +293,19 @@ if (import.meta.env.DEV) {
     testGhostRunning: (options) => test("ghostRunning", options),
     testFlashlightMalfunction: (options) => test("flashlightMalfunction", options),
     testFinalBlackout: (options) => test("finalSilence", options),
+    testCeilingLightSwing: () => state.active && office.power.disturbCeiling(),
+    getCeilingEffectsState: () => ({
+      fixtures: office.power.hangingLights.map(({ pivot, tilt, source, frequency }) => ({
+        attachment: pivot.position.toArray(),
+        tiltDegrees: tilt.toArray().map(THREE.MathUtils.radToDeg),
+        lightPosition: source.getWorldPosition(new THREE.Vector3()).toArray(),
+        frequency,
+      })),
+      insects: office.power.insects.insects.filter(({ presence }) => presence > 0).length,
+    }),
     testHuntingPhase: (options) => horror.testHunt(options),
     getHuntingState: () => horror.huntSnapshot(),
+    getGhostState: () => horror.ghost.snapshot(horror.hunt.armed),
     testHuntingApparition: (level, options) => horror.testHuntAppearance(level, options),
     testGhostSmoke: (options) => horror.testHuntAppearance(4, { ...options, isolate: "smoke" }),
     testGhostParticles: (options) => horror.testHuntAppearance(4, { ...options, isolate: "embers" }),

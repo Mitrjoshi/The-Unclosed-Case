@@ -118,7 +118,7 @@ export class OfficeHunt {
     this.resolve("seen");
   }
 
-  tryAppearance() {
+  tryAppearance(canReveal) {
     const { elapsed, opportunities, schedule } = this.progress;
     while (opportunities.length < HUNT.levels.length) {
       const index = opportunities.length;
@@ -129,6 +129,9 @@ export class OfficeHunt {
         continue;
       }
       this.armed = true;
+      // An obscured view still spends the opportunity's time, but should
+      // neither record a sighting nor interrupt an invisible sound cue.
+      if (!canReveal) return false;
       if (elapsed >= this.sampleAt) {
         this.sampleAt = elapsed + HUNT.sample;
         const config = HUNT.levels[index];
@@ -161,14 +164,14 @@ export class OfficeHunt {
     this.commit();
   }
 
-  update(delta) {
+  update(delta, canReveal = true) {
     const { progress } = this;
     progress.elapsed = Math.min(progress.deadline, progress.elapsed + delta);
     if (progress.elapsed >= progress.deadline) return true;
 
     if (this.appearance) {
       const { duration, advance, growl } = this.appearance;
-      if (!this.ghost.updateHunting(delta, this.player, duration, advance)) this.stopAppearance();
+      if (!canReveal || !this.ghost.updateHunting(delta, this.player, duration, advance)) this.stopAppearance();
       else if (growl) this.moveGrowl();
       return false;
     }
@@ -180,7 +183,7 @@ export class OfficeHunt {
         this.commit();
       }
     }
-    if (!this.tryAppearance() && !this.cue && progress.elapsed >= progress.quietUntil && !this.audio.isPlaying("door")) {
+    if (!this.tryAppearance(canReveal) && !this.cue && progress.elapsed >= progress.quietUntil && !this.audio.isPlaying("door")) {
       this.tryCue();
     }
     return false;

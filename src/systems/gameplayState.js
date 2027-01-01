@@ -5,11 +5,20 @@ export class GameplayState {
     this.intro = true;
     this.paused = false;
     this.overlay = null;
+    this.onInterrupt = null;
     this.ending = null;
   }
 
+  get running() {
+    return this.ready && !this.intro && !this.paused && !this.ending && !document.hidden;
+  }
+
   get active() {
-    return this.ready && !this.intro && !this.paused && !this.overlay && !this.ending && !document.hidden;
+    return this.running && !this.overlay;
+  }
+
+  get canPause() {
+    return this.ready && !this.intro && this.ending !== "gameOver";
   }
 
   end(phase) {
@@ -18,20 +27,25 @@ export class GameplayState {
     this.player.clearMovement();
     this.player.controls.enabled = false;
     document.body.classList.add("game-ending");
+    const onInterrupt = this.onInterrupt;
+    this.dismissInspection();
+    onInterrupt?.();
     if (phase === "gameOver" && document.pointerLockElement) this.player.controls.unlock();
   }
 
   clearEnding() {
     if (!this.ending) return;
     this.ending = null;
-    this.player.controls.enabled = true;
+    this.player.controls.enabled = !this.paused;
     document.body.classList.remove("game-ending");
   }
 
-  open(overlay) {
+  open(overlay, onInterrupt) {
     if (!this.active) return false;
 
     this.overlay = overlay;
+    this.onInterrupt = onInterrupt;
+    overlay.inert = false;
     document.body.classList.add("game-inspecting");
     overlay.classList.add("visible");
     this.player.clearMovement();
@@ -40,12 +54,18 @@ export class GameplayState {
   }
 
   close(overlay) {
-    if (this.overlay !== overlay || this.paused) return false;
+    if (this.overlay !== overlay || !this.running) return false;
 
-    overlay.classList.remove("visible");
-    document.body.classList.remove("game-inspecting");
-    this.overlay = null;
+    this.dismissInspection();
     this.pointerLock.tryCapture();
     return true;
+  }
+
+  dismissInspection() {
+    if (!this.overlay) return;
+    this.overlay.inert = true;
+    this.overlay.classList.remove("visible");
+    document.body.classList.remove("game-inspecting");
+    this.overlay = this.onInterrupt = null;
   }
 }

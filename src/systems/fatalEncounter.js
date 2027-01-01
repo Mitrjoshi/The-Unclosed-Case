@@ -133,16 +133,8 @@ export class FatalEncounter {
     this.audio.play("loudGrowl", true, { offset: audioOffset, duration: clip, fadeIn: 0.024, fadeOut: 0.45 });
   }
 
-  setHidden(hidden) {
-    if (this.state.ending !== "fatalEncounter") return;
-    // Keep the original buffer source running when the tab returns, so the
-    // attack cannot retrigger its audio while resuming the presentation.
-    if (hidden) this.audio.suspend();
-    else this.audio.resumeContext();
-  }
-
   update(delta) {
-    if (this.state.ending !== "fatalEncounter" || document.hidden) return false;
+    if (this.state.ending !== "fatalEncounter" || this.state.paused || document.hidden) return false;
     this.age = Math.min(HUNT.fatal.duration, this.age + delta);
     if (this.age >= HUNT.fatal.duration) this.showGameOver();
     else {

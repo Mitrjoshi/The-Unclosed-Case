@@ -1,9 +1,11 @@
 export class PauseMenu {
-  constructor(player, audio, saveManager, state) {
+  constructor({ player, audio, state, saveProgress, restart, onChange }) {
     this.player = player;
     this.audio = audio;
-    this.saveManager = saveManager;
     this.state = state;
+    this.saveProgress = saveProgress;
+    this.restartInvestigation = restart;
+    this.onChange = onChange;
     this.pausedAt = 0;
     this.lastFocus = null;
     this.statusTimer = null;
@@ -26,21 +28,25 @@ export class PauseMenu {
     document.body.appendChild(this.overlay);
     this.status = this.overlay.querySelector(".pause-status");
     this.resumeButton = this.overlay.querySelector('[data-action="resume"]');
+    this.saveButton = this.overlay.querySelector('[data-action="save"]');
     this.resumeButton.onclick = () => this.resume();
-    this.overlay.querySelector('[data-action="save"]').onclick = () => this.save();
+    this.saveButton.onclick = () => this.save();
     this.overlay.querySelector('[data-action="restart"]').onclick = () => this.restart();
 
     player.controls.addEventListener("unlock", () => {
-      if (!state.overlay) this.pause();
+      // An inspection can be interrupted while its unlock event is still queued.
+      if (!state.overlay && !state.ending) this.pause();
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.pause();
     });
+    window.addEventListener("blur", () => this.pause());
+    window.addEventListener("pagehide", () => this.pause());
 
     window.addEventListener("keydown", (event) => {
-      if (!state.ready || state.intro || state.ending || event.repeat) return;
+      if (!state.canPause || event.repeat) return;
       if (event.code !== "Escape" && event.code !== "KeyP") return;
-      if (event.code === "KeyP" && (event.target.matches?.("input, textarea") || event.target.isContentEditable)) return;
+      if (event.code === "KeyP" && (event.target?.matches?.("input, textarea") || event.target?.isContentEditable)) return;
 
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -51,46 +57,51 @@ export class PauseMenu {
 
   pause() {
     const { state, player } = this;
-    if (!state.ready || state.intro || state.paused || state.ending) return;
+    if (!state.canPause || state.paused) return;
 
     state.paused = true;
     this.pausedAt = performance.now();
     this.lastFocus = document.activeElement;
     if (state.overlay) state.overlay.inert = true;
     player.clearMovement();
+    player.controls.enabled = false;
     document.body.classList.add("game-paused");
     if (document.pointerLockElement) player.controls.unlock();
 
     this.status.textContent = "";
+    this.saveButton.disabled = state.ending === "fatalEncounter";
     this.overlay.classList.add("visible");
     this.resumeButton.focus({ preventScroll: true });
 
     this.audio.stop("footsteps");
     this.audio.suspend();
-    this.saveManager.savePlayer(player.camera);
+    if (!state.ending) this.saveProgress();
+    this.onChange();
   }
 
   resume() {
     const { state } = this;
-    if (!state.paused || state.ending || document.hidden) return;
+    if (!state.paused || !state.canPause || document.hidden || !document.hasFocus()) return;
 
     state.paused = false;
+    this.player.controls.enabled = !state.ending;
     this.overlay.classList.remove("visible");
     document.body.classList.remove("game-paused");
     clearTimeout(this.statusTimer);
+    this.onChange();
     this.audio.resumeContext();
 
     if (state.overlay) {
       state.overlay.inert = false;
       if (state.overlay.contains(this.lastFocus)) this.lastFocus.focus({ preventScroll: true });
       else state.overlay.querySelector("input, button")?.focus({ preventScroll: true });
-    } else {
+    } else if (!state.ending) {
       state.pointerLock.tryCapture();
     }
   }
 
   save() {
-    const saved = this.saveManager.savePlayer(this.player.camera);
+    const saved = this.saveProgress();
     this.status.textContent = saved ? "Investigation saved." : "Save unavailable.";
     clearTimeout(this.statusTimer);
     this.statusTimer = setTimeout(() => { this.status.textContent = ""; }, 2500);
@@ -99,6 +110,6 @@ export class PauseMenu {
   restart() {
     if (!window.confirm("Restart the investigation from the beginning? All saved progress will be lost.")) return;
     this.player.clearMovement();
-    this.saveManager.reset();
+    this.restartInvestigation();
   }
 }
