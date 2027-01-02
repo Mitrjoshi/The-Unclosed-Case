@@ -183,8 +183,14 @@ export function playerSnapshot(camera) {
 }
 
 export class SaveManager {
-  constructor() {
+  constructor({ memory = false, initial, onReset } = {}) {
     this.resetting = false;
+    this.memory = memory;
+    this.onReset = onReset;
+    if (memory) {
+      this.data = migrateSave(initial);
+      return;
+    }
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(SAVE_KEY));
@@ -199,7 +205,7 @@ export class SaveManager {
 
     try {
       this.data.savedAt = Date.now();
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
+      if (!this.memory) localStorage.setItem(SAVE_KEY, JSON.stringify(this.data));
       return true;
     } catch (error) {
       console.error("Failed to save game:", error);
@@ -237,6 +243,10 @@ export class SaveManager {
   reset() {
     if (this.resetting) return;
     this.resetting = true;
+    if (this.memory) {
+      this.onReset?.();
+      return;
+    }
     try {
       localStorage.removeItem(SAVE_KEY);
     } catch (error) {

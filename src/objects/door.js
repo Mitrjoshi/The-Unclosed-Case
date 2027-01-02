@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+export const DOOR_MESHES = { panel: "01_01_0", frame: "02_02_0" };
+
 export class Door {
   constructor(world, model) {
     this.world = world;
@@ -8,8 +10,9 @@ export class Door {
     this.shake = 0;
     this.appliedAngle = 0;
 
-    this.panel = model.getObjectByName("01_01_0");
-    if (!this.panel || !model.getObjectByName("02_02_0")) {
+    this.panel = model.getObjectByName(DOOR_MESHES.panel);
+    this.frame = model.getObjectByName(DOOR_MESHES.frame);
+    if (!this.panel || !this.frame) {
       throw new Error("Door panel or frame not found");
     }
 

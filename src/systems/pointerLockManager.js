@@ -14,8 +14,8 @@ export class PointerLockManager {
       this.focusCanvas();
     });
 
-    this.controls.domElement.addEventListener("click", () => this.tryCapture());
-    window.addEventListener("focus", () => this.focusCanvas());
+    this.controls.domElement.addEventListener("click", () => this.tryCapture(), { signal: state.signal });
+    window.addEventListener("focus", () => this.focusCanvas(), { signal: state.signal });
   }
 
   focusCanvas() {

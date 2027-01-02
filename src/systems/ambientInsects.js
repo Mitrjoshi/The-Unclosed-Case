@@ -53,11 +53,11 @@ export class AmbientInsects {
     scene.add(this.points);
   }
 
-  addFixture(center) {
+  addFixture(center, fixture = null) {
     for (let index = 0; index < PER_FIXTURE; index += 1) {
       this.diameters.setX(this.insects.length, range(0.002, 0.004));
       this.insects.push({
-        center, radius: range(0.22, 0.37), angle: range(0, Math.PI * 2),
+        center, fixture, radius: range(0.22, 0.37), angle: range(0, Math.PI * 2),
         phase: range(0, Math.PI * 2), bob: range(2.1, 5), speed: range(1.2, 3.5),
         direction: Math.random() < 0.5 ? -1 : 1, pace: 1, targetPace: 1,
         turnIn: range(0.3, 1.7), age: 0, scatter: 0, presence: 0,
@@ -89,7 +89,7 @@ export class AmbientInsects {
     const turnRate = 1 - Math.exp(-delta * 7);
     for (let index = 0; index < this.insects.length; index += 1) {
       const insect = this.insects[index];
-      insect.presence = powered
+      insect.presence = powered && insect.fixture?.visible !== false
         ? Math.min(1, insect.presence + delta / insect.gather)
         : Math.max(0, insect.presence - delta / insect.disperse);
       this.alphas.setX(index, THREE.MathUtils.smoothstep(insect.presence, 0, 1));

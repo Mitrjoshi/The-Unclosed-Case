@@ -12,7 +12,7 @@ export class AudioManager {
 
     window.addEventListener("pointerdown", () => {
       if (!state.paused && this.context.state === "suspended") this.resumeContext();
-    });
+    }, { signal: state.signal });
   }
 
   async load(name, url, options = {}) {
@@ -178,5 +178,18 @@ export class AudioManager {
         position: entry.sound instanceof THREE.PositionalAudio ? entry.sound.position.toArray() : null,
         lowPass: entry.cutoff,
       }));
+  }
+
+  dispose() {
+    for (const [name, { sound, filter }] of this.sounds) {
+      this.stop(name);
+      sound.panner?.disconnect();
+      sound.gain.disconnect();
+      filter?.disconnect();
+      sound.removeFromParent();
+    }
+    this.sounds.clear();
+    this.listener.removeFromParent();
+    this.listener.getInput().disconnect();
   }
 }

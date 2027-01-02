@@ -1,6 +1,8 @@
 export class GameplayState {
-  constructor(player) {
+  constructor(player, { ui = document.body, signal } = {}) {
     this.player = player;
+    this.ui = ui;
+    this.signal = signal;
     this.ready = false;
     this.intro = true;
     this.paused = false;

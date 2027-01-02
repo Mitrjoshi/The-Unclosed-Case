@@ -58,7 +58,7 @@ export function deriveObjective(facts, phase = DoorPhase.LOCKED_NO_KEY) {
 }
 
 export class ObjectiveManager {
-  constructor(saveManager) {
+  constructor(saveManager, ui = document.body) {
     this.saveManager = saveManager;
     this.facts = saveManager.get("facts");
     this.timer = 0;
@@ -70,7 +70,7 @@ export class ObjectiveManager {
       <div class="objective-heading">CURRENT OBJECTIVE</div>
       <div class="objective-text" aria-live="polite"></div>
       <div class="journal-hint">J — JOURNAL</div>`;
-    document.body.appendChild(this.container);
+    ui.appendChild(this.container);
     this.text = this.container.querySelector(".objective-text");
     this.refresh();
   }

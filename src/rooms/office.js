@@ -1,10 +1,12 @@
 import * as THREE from "three";
-import { loadModel } from "../core/assets.js";
 import { Door } from "../objects/door.js";
 import { assets } from "../core/assetManager.js";
 import { DOCUMENTS } from "../data/documents.js";
 import { OFFICE } from "../data/officeLayout.js";
+import { builtinObject } from "../data/levelSchema.js";
 import { OfficePower } from "../systems/officePower.js";
+import { poseClosedSafe } from "../systems/safe.js";
+import { scaleBoxUV } from "./surfaces.js";
 
 const deskSurfaceY = 0.9;
 
@@ -21,17 +23,43 @@ export function buildOffice(
     safe,
     interactDoor,
   },
+  level,
 ) {
   const props = {};
+  const legacyPropOrigins = {};
   const apparitionObstacles = [];
-  const power = new OfficePower(world, audio);
-  const { width, depth, height, doorway } = OFFICE;
+  const dimensions = level.rooms.office;
+  const power = new OfficePower(world, audio, dimensions.height);
+  const { width, depth, height, thickness, doorway } = dimensions;
   const { x: doorX, z: doorZ, width: doorWidth, height: doorHeight } = doorway;
-  const thickness = 0.15;
+  const remap = (value, oldSize, size, edge) => {
+    if (size === oldSize) return value;
+    if (Math.abs(value) >= edge) return value + Math.sign(value) * (size - oldSize) / 2;
+    return value * size / oldSize;
+  };
+  const mapPoint = (x, y, z) => [remap(x, OFFICE.width, width, 5), y, remap(z, OFFICE.depth, depth, 2.6)];
+  const register = (object, label, callback) => level.registerInteraction(interaction, object, label, callback);
+  const registerHitbox = (object, label, callback) => level.registerInteraction(interaction, object, label, callback, true);
+  const model = (id, options, loaded, wrap) => {
+    const { exact, x = 0, y = 0, z = 0, ...placement } = options;
+    if (id === "mug" || id === "chair") {
+      const angle = placement.rotation ?? 0;
+      legacyPropOrigins[id === "mug" ? "cup" : "chair"] = {
+        position: [x, y + (id === "mug" ? placement.targetHeight / 2 : 0), z],
+        quaternion: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle).toArray(),
+      };
+    }
+    const [px, py, pz] = exact ? [x, y, z] : mapPoint(x, y, z);
+    const key = `office.${id}`;
+    return level.model(key, { url: builtinObject(key).asset, ...placement, x: px, y: py, z: pz }, loaded, wrap);
+  };
+  const surface = (id, ...args) => level.add(`office.${id}`, world.box(...args), { kind: "surface" });
   // These obstacles are relevant to a ceiling-height figure without
   // changing the collision geometry used by the player.
   const reserveApparitionSpace = (model) => {
-    apparitionObstacles.push(new THREE.Box3().setFromObject(model));
+    const bounds = new THREE.Box3();
+    apparitionObstacles.push(bounds);
+    level.watchBounds(model, bounds);
   };
 
   // ==========================================
@@ -45,20 +73,21 @@ export function buildOffice(
     color = "#ffffff",
     normalStrength = 1,
   ) {
-    const material = new THREE.MeshStandardMaterial({
+    const material = world.own(new THREE.MeshStandardMaterial({
       color,
       normalScale: new THREE.Vector2(normalStrength, normalStrength),
       roughness: 1,
       metalness: 0,
-    });
+    }));
     for (const [property, filename] of [
       ["map", "color.jpg"],
       ["normalMap", "normal.jpg"],
       ["roughnessMap", "roughness.jpg"],
     ]) {
-      assets
+      level.track(assets
         .loadTexture(`assets/textures/${folder}/${filename}`)
         .then((texture) => {
+          world.own(texture);
           if (property === "map") texture.colorSpace = THREE.SRGBColorSpace;
           texture.wrapS = THREE.RepeatWrapping;
           texture.wrapT = THREE.RepeatWrapping;
@@ -67,7 +96,7 @@ export function buildOffice(
           material[property] = texture;
           material.needsUpdate = true;
         })
-        .catch(console.error);
+        .catch(console.error));
     }
     return material;
   }
@@ -83,7 +112,7 @@ export function buildOffice(
   // FLOOR
   // ==========================================
 
-  const floor = world.box(
+  const floor = surface("floor",
     width,
     thickness,
     depth,
@@ -93,14 +122,15 @@ export function buildOffice(
     "#ffffff",
   );
 
-  floor.material.dispose();
+  world.release(floor.material);
   floor.material = floorMaterial;
+  scaleBoxUV(floor.geometry, [width, thickness, depth], [OFFICE.width, 0.15, OFFICE.depth]);
 
   // ==========================================
   // CEILING
   // ==========================================
 
-  const ceiling = world.box(
+  const ceiling = surface("ceiling",
     width,
     thickness,
     depth,
@@ -110,14 +140,16 @@ export function buildOffice(
     "#ffffff",
   );
 
-  ceiling.material.dispose();
+  world.release(ceiling.material);
   ceiling.material = ceilingMaterial;
+  scaleBoxUV(ceiling.geometry, [width, thickness, depth], [OFFICE.width, 0.15, OFFICE.depth]);
 
   // ==========================================
   // WALL BUILDER
   // ==========================================
 
   function createWall(
+    id,
     length,
     x,
     z,
@@ -163,10 +195,11 @@ export function buildOffice(
 
     uv.needsUpdate = true;
 
-    wall.material.dispose();
+    world.release(wall.material);
     wall.material = material;
 
     world.addCollider(wall);
+    level.add(`office.${id}`, wall, { kind: "surface" });
 
     return wall;
   }
@@ -176,7 +209,7 @@ export function buildOffice(
   // ==========================================
 
   // Restore the complete wall behind the desk
-  createWall(width, 0, -depth / 2, 0, longWallMaterial);
+  createWall("wall-back", width, 0, -depth / 2, 0, longWallMaterial);
 
   // ==========================================
   // FRONT WALL WITH ENTRANCE
@@ -190,6 +223,7 @@ export function buildOffice(
 
   // Left side of entrance
   createWall(
+    "wall-entry-left",
     leftWidth,
     -width / 2 + leftWidth / 2,
     doorZ,
@@ -199,6 +233,7 @@ export function buildOffice(
 
   // Right side of entrance
   createWall(
+    "wall-entry-right",
     rightWidth,
     rightEdge + rightWidth / 2,
     doorZ,
@@ -208,6 +243,7 @@ export function buildOffice(
 
   // Wall above entrance
   createWall(
+    "wall-entry-top",
     doorWidth,
     doorX,
     doorZ,
@@ -221,13 +257,8 @@ export function buildOffice(
   // LEFT WALL WITH WINDOW
   // ==========================================
 
-  const windowWidth = 1.6;
-  const windowHeight = 2.4;
-
+  const { width: windowWidth, height: windowHeight, z: windowZ, bottom: windowBottom } = dimensions.window;
   const windowX = -width / 2;
-  const windowZ = -1.8;
-
-  const windowBottom = 0.5;
   const windowTop = windowBottom + windowHeight;
 
   const windowStart = windowZ - windowWidth / 2;
@@ -238,6 +269,7 @@ export function buildOffice(
 
   // Wall between window and back corner
   createWall(
+    "wall-window-back",
     backSectionLength,
     windowX,
     -depth / 2 + backSectionLength / 2,
@@ -247,6 +279,7 @@ export function buildOffice(
 
   // Wall between window and front corner
   createWall(
+    "wall-window-front",
     frontSectionLength,
     windowX,
     windowEnd + frontSectionLength / 2,
@@ -256,6 +289,7 @@ export function buildOffice(
 
   // Wall below window
   createWall(
+    "wall-window-below",
     windowWidth,
     windowX,
     windowZ,
@@ -267,6 +301,7 @@ export function buildOffice(
 
   // Wall above window
   createWall(
+    "wall-window-above",
     windowWidth,
     windowX,
     windowZ,
@@ -278,10 +313,10 @@ export function buildOffice(
 
   // Invisible window collision barrier
   const windowCollider = new THREE.Mesh(
-    new THREE.BoxGeometry(thickness, windowHeight, windowWidth),
-    new THREE.MeshBasicMaterial({
+    world.own(new THREE.BoxGeometry(thickness, windowHeight, windowWidth)),
+    world.own(new THREE.MeshBasicMaterial({
       visible: false,
-    }),
+    })),
   );
 
   windowCollider.position.set(
@@ -292,12 +327,13 @@ export function buildOffice(
 
   world.scene.add(windowCollider);
   world.addCollider(windowCollider);
+  level.add("office.window-collision", windowCollider, { kind: "surface" });
 
   // ==========================================
   // RIGHT WALL
   // ==========================================
 
-  createWall(depth, width / 2, 0, -Math.PI / 2, shortWallMaterial);
+  createWall("wall-right", depth, width / 2, 0, -Math.PI / 2, shortWallMaterial);
 
   // ==========================================
   // WALL SKIRTING
@@ -306,8 +342,8 @@ export function buildOffice(
   const skirtingHeight = 0.12;
   const skirtingDepth = 0.035;
 
-  function addSkirting(w, d, x, z) {
-    const skirting = world.box(
+  function addSkirting(id, w, d, x, z) {
+    const skirting = surface(id,
       w,
       skirtingHeight,
       d,
@@ -318,8 +354,8 @@ export function buildOffice(
       false,
     );
 
-    skirting.material.dispose();
-    skirting.material = floorMaterial.clone();
+    world.release(skirting.material);
+    skirting.material = world.own(floorMaterial.clone());
 
     // Maintain consistent texture proportions
     const uv = skirting.geometry.attributes.uv;
@@ -344,205 +380,152 @@ export function buildOffice(
   }
 
   // Back wall
-  addSkirting(width, skirtingDepth, 0, -2.91);
+  const trimInset = thickness / 2 + 0.015;
+  addSkirting("trim-back", width, skirtingDepth, 0, -depth / 2 + trimInset);
 
   // Left wall
-  addSkirting(skirtingDepth, depth, -5.91, 0);
+  addSkirting("trim-left", skirtingDepth, depth, -width / 2 + trimInset, 0);
 
   // Right wall
-  addSkirting(skirtingDepth, depth, 5.91, 0);
+  addSkirting("trim-right", skirtingDepth, depth, width / 2 - trimInset, 0);
 
   // Front wall - left of entrance
-  addSkirting(leftWidth, skirtingDepth, -width / 2 + leftWidth / 2, 2.91);
+  addSkirting("trim-entry-left", leftWidth, skirtingDepth, -width / 2 + leftWidth / 2, doorZ - trimInset);
 
   // Front wall - right of entrance
-  addSkirting(rightWidth, skirtingDepth, rightEdge + rightWidth / 2, 2.91);
+  addSkirting("trim-entry-right", rightWidth, skirtingDepth, rightEdge + rightWidth / 2, doorZ - trimInset);
 
   // ==========================================
   // WORKSTATION
   // ==========================================
 
   // Office desk
-  loadModel(world, {
-    url: "assets/models/desk/desk.glb",
+  model("desk", {
     x: -3.5,
     y: 0,
     z: -2,
     rotation: Math.PI * 1.5,
     scale: 1,
     solid: true,
-  })
-    .then((model) => {
-      props.desk = model;
-    })
-    .catch(console.error);
+  }, (root) => { props.desk = root; });
 
   // Office chair
-  loadModel(world, {
-    url: "assets/models/chair/chair.glb",
+  model("chair", {
     x: -3.7,
     y: -0.2,
     z: -0.9,
     rotation: -Math.PI * 1.1,
     targetHeight: 1.1,
     solid: true,
-  })
-    .then((model) => {
-      props.chair = model;
-    })
-    .catch(console.error);
+  }, (root) => { props.chair = root; });
 
   // Desk lamp
-  loadModel(world, {
-    url: "assets/models/lamp/lamp.glb",
+  const deskLamp = model("lamp", {
     x: -4.1,
     y: deskSurfaceY,
     z: -2.2,
     rotation: Math.PI / 4,
     targetHeight: 0.45,
     solid: false,
-  })
-    .then((model) => power.addFixture(model, "desk"))
-    .catch(console.error);
+  }, (root) => power.addFixture(root, "desk"));
 
   // CRT computer
-  loadModel(world, {
-    url: "assets/models/computer/computer.glb",
+  model("computer", {
     x: -3.4,
     y: deskSurfaceY,
     z: -2.25,
     rotation: Math.PI * 1.5,
     targetHeight: 0.42,
     solid: false,
-  })
-    .then((model) => {
-      interaction.register(model, "Access terminal", () => {
-        terminal.open();
-      });
-    })
-    .catch(console.error);
+  }, (root) => register(root, "Access terminal", () => terminal.open()));
 
   // Case files
-  loadModel(world, {
-    url: "assets/models/files/files.glb",
+  model("files", {
     x: -3.95,
     y: deskSurfaceY,
     z: -1.75,
     rotation: Math.PI / 8,
     targetWidth: 0.43,
     solid: false,
-  })
-    .then((model) => {
-      interaction.register(model, "Review case file", () =>
-        inspection.open(DOCUMENTS.caseFile, "caseFileInspected"),
-      );
-    })
-    .catch(console.error);
+  }, (root) => register(root, "Review case file", () => inspection.open(DOCUMENTS.caseFile, "caseFileInspected")));
 
   // Scattered documents
-  loadModel(world, {
-    url: "assets/models/papers/papers.glb",
+  model("papers", {
     x: -3.45,
     y: deskSurfaceY,
     z: -1.65,
     rotation: -Math.PI / 12,
     targetWidth: 0.6,
     solid: false,
-  })
-    .then((model) => {
-      interaction.register(model, "Examine transfer paperwork", () =>
-        records.openTransfer(),
-      );
-    })
-    .catch(console.error);
+  }, (root) => register(root, "Examine transfer paperwork", () => records.openTransfer()));
 
   // Investigation notebook
-  loadModel(world, {
-    url: "assets/models/notebook/notebook.glb",
+  model("notebook", {
     x: -3.05,
     y: deskSurfaceY,
     z: -1.65,
     rotation: Math.PI / 6,
     targetWidth: 0.21,
     solid: false,
-  })
-    .then((model) => {
-      interaction.register(model, "Read notebook", () =>
-        inspection.open(DOCUMENTS.personalNotebook, "notebookInspected"),
-      );
-    })
-    .catch(console.error);
+  }, (root) => register(root, "Read notebook", () => inspection.open(DOCUMENTS.personalNotebook, "notebookInspected")));
 
   // Telephone
-  loadModel(world, {
-    url: "assets/models/telephone/telephone.glb",
+  model("telephone", {
     x: -2.7,
     y: deskSurfaceY,
     z: -2.3,
     rotation: -Math.PI / 1.5,
     targetHeight: 0.16,
     solid: false,
-  })
-    .then((model) => power.addFixture(model, "equipment"))
-    .catch(console.error);
+  }, (root) => power.addFixture(root, "equipment"));
 
   // ==========================================
   // ARCHIVE SECTION
   // ==========================================
 
   // Bookshelf
-  loadModel(world, {
-    url: "assets/models/bookshelf/bookshelf.glb",
+  model("bookshelf", {
     x: -5.6,
     y: 0,
     z: 0.5,
     rotation: Math.PI * 1.5,
     targetHeight: 2.2,
     solid: true,
-  }).catch(console.error);
+  });
 
   // Filing cabinets
   for (const z of [-1.8, -1.15]) {
-    loadModel(world, {
-      url: "assets/models/cabinet/cabinet.glb",
+    model(z === -1.8 ? "cabinet-rattle" : "cabinet-cassette", {
       x: 5.5,
       y: 0,
       z,
       rotation: -Math.PI / 2.5,
       targetHeight: 1.45,
       solid: true,
-    })
-      .then((model) => {
-        if (z === -1.8) props.cabinet = model;
-        else {
-          storage.registerModel(model);
-          interaction.registerHitbox(
-            world.colliderByObject.get(model),
-            "Inspect filing cabinet",
-            () => storage.open(),
-          );
-        }
-      })
-      .catch(console.error);
+    }, (root) => {
+      if (z === -1.8) props.cabinet = root;
+      else {
+        registerHitbox(root, "Inspect filing cabinet", () => storage.open());
+        level.cassetteCabinet = root;
+      }
+    });
   }
 
   // Archive boxes
-  loadModel(world, {
-    url: "assets/models/boxes/boxes.glb",
+  model("boxes", {
     x: 4.3,
     y: 0,
     z: 2,
     targetHeight: 1.5,
     solid: true,
-  }).catch(console.error);
+  });
 
   // ==========================================
   // WALL DECORATIONS
   // ==========================================
 
   // Investigation evidence board
-  loadModel(world, {
-    url: "assets/models/evidence-board/evidence-board.glb",
+  model("board", {
     x: 2.5,
     y: 1.1,
     z: -2.9,
@@ -550,43 +533,34 @@ export function buildOffice(
     rotationZ: Math.PI,
     targetWidth: 2.4,
     solid: false,
-  })
-    .then((model) => {
-      interaction.register(model, "Examine evidence board", () =>
-        records.openBoard(),
-      );
-    })
-    .catch(console.error);
+  }, (root) => register(root, "Examine evidence board", () => records.openBoard()));
 
   // Wall clock
-  loadModel(world, {
-    url: "assets/models/clock/clock.glb",
+  model("clock", {
     x: 0,
     y: 2.25,
     z: -2.9,
     rotation: 0,
     targetHeight: 0.38,
     solid: false,
-  }).catch(console.error);
+  });
 
   // ==========================================
   // VISITOR WAITING AREA
   // ==========================================
 
   // Visitor sofa
-  loadModel(world, {
-    url: "assets/models/sofa/sofa.glb",
+  model("sofa", {
     x: 2.5,
     y: 0,
     z: 2.35,
     rotation: Math.PI,
     targetWidth: 2.1,
     solid: true,
-  }).catch(console.error);
+  });
 
   // Coffee table
-  loadModel(world, {
-    url: "assets/models/coffee-table/coffee-table.glb",
+  model("coffee-table", {
     x: 2.5,
     y: 0,
     z: 1.15,
@@ -594,77 +568,70 @@ export function buildOffice(
     targetWidth: 1.1,
     targetHeight: 0.6,
     solid: true,
-  }).catch(console.error);
+  });
 
   // Desk mug, near a clear edge and away from the three documents.
-  loadModel(world, {
-    url: "assets/models/mug/mug.glb",
+  model("mug", {
     x: -2.78,
     y: deskSurfaceY,
     z: -1.65,
     rotation: Math.PI / 3,
     targetHeight: 0.1,
     solid: false,
-  })
-    .then((model) => {
-      props.cup = model;
-    })
-    .catch(console.error);
+  }, (root) => { props.cup = root; });
 
   // ==========================================
   // ENVIRONMENTAL CLUTTER
   // ==========================================
 
   // Dustbin
-  loadModel(world, {
-    url: "assets/models/dust-bin/dust-bin.glb",
+  model("bin", {
     x: -2.35,
     y: 0,
     z: -2.3,
     rotation: Math.PI / 6,
     targetHeight: 0.4,
     solid: true,
-  }).catch(console.error);
+  });
 
   // Coat rack
-  loadModel(world, {
-    url: "assets/models/coat-rack/coat-rack.glb",
+  model("coat-rack", {
     x: -5.35,
     y: 0,
     z: 2.25,
     rotation: Math.PI / 4,
     targetHeight: 1.8,
     solid: true,
-  }).catch(console.error);
+  });
 
   // ==========================================
   // INTERACTIVE ENTRANCE DOOR
   // ==========================================
 
-  loadModel(world, {
-    url: "assets/models/door/door.glb",
+  model("door", {
     x: doorX,
     y: 0,
     z: doorZ,
     rotation: Math.PI,
     targetHeight: doorHeight,
+    proportions: [
+      doorWidth / OFFICE.doorway.width * (OFFICE.doorway.height / doorHeight),
+      1,
+      OFFICE.doorway.height / doorHeight,
+    ],
     solid: false,
-  })
-    .then((model) => {
-      props.door = new Door(world, model);
-      interaction.register(model, "Try office door", interactDoor);
-    })
-
-    .catch((error) => {
-      console.error("Door setup failed:", error);
-    });
+    exact: true,
+  }, (root) => {
+    props.door = new Door(world, root);
+    register(root, "Try office door", interactDoor);
+    return props.door;
+  });
 
   // ==========================================
   // WINDOW
   // ==========================================
 
-  loadModel(world, {
-    url: "assets/models/window/window.glb",
+  model("window", {
     x: windowX,
     y: windowBottom,
     z: windowZ,
@@ -676,164 +643,133 @@ export function buildOffice(
     rotationX: Math.PI / 2,
 
     targetWidth: windowWidth,
+    proportions: [
+      1,
+      windowHeight / OFFICE.window.height * (OFFICE.window.width / windowWidth),
+      OFFICE.window.width / windowWidth,
+    ],
     solid: false,
-  })
-    .then((windowModel) => {
-      const bounds = new THREE.Box3().setFromObject(windowModel);
-
-      const size = bounds.getSize(new THREE.Vector3());
-
-      console.log("Window dimensions:", size.toArray());
-    })
-    .catch(console.error);
+    exact: true,
+  });
 
   // Light switch near entrance
-  loadModel(world, {
-    url: "assets/models/light-switch/light-switch.glb",
+  model("light-switch", {
     x: -0.7,
     y: 1.25,
     z: 2.9,
     rotation: Math.PI,
     targetHeight: 0.12,
     solid: false,
-  })
-    .then((model) => {
-      interaction.register(model, "Light switch", () => {
-        if (world.scene.userData.officePowerFailure) {
-          interaction.notify("The switch isn't responding.");
-          return;
-        }
-
-        power.toggleCeiling();
-      });
-    })
-    .catch(console.error);
+  }, (root) => register(root, "Light switch", () => {
+    if (world.scene.userData.officePowerFailure) interaction.notify("The switch isn't responding.");
+    else power.toggleCeiling();
+  }));
 
   // Electrical sockets
   for (const x of [-3.5, 3.5]) {
-    loadModel(world, {
-      url: "assets/models/socket/socket.glb",
+    model(x < 0 ? "socket-left" : "socket-right", {
       x,
       y: 0.3,
       z: -2.9,
       rotation: 0,
       targetHeight: 0.15,
       solid: false,
-    }).catch(console.error);
+    });
   }
 
   // Electrical fuse box near entrance
-  loadModel(world, {
-    url: "assets/models/fuse-box/fuse-box.glb",
+  model("fuse-box", {
     x: 0.3,
     y: 1.45,
     z: 2.9,
     rotation: Math.PI * 1.175,
     targetHeight: 0.45,
     solid: false,
-  }).then(reserveApparitionSpace).catch(console.error);
+  }, reserveApparitionSpace);
 
   // Wall ventilation grille
-  loadModel(world, {
-    url: "assets/models/vent/vent.glb",
+  model("vent", {
     x: 5.9,
     y: 2.4,
     z: 0,
     rotation: -Math.PI / 1.85,
     targetWidth: 0.4,
     solid: false,
-  }).then(reserveApparitionSpace).catch(console.error);
+  }, reserveApparitionSpace);
 
   // Fire extinguisher near entrance
-  loadModel(world, {
-    url: "assets/models/fire-extinguisher/fire-extinguisher.glb",
+  model("extinguisher", {
     x: -2.5,
     y: 0.65,
     z: 2.8,
     rotation: Math.PI,
     targetHeight: 0.55,
     solid: false,
-  }).then(reserveApparitionSpace).catch(console.error);
+  }, reserveApparitionSpace);
 
   // Combination safe
-  loadModel(world, {
-    url: "assets/models/safe/safe.glb",
+  model("safe", {
     x: 5.4,
     y: 0,
     z: 0.5,
     rotation: -Math.PI / 2,
     targetHeight: 0.85,
     solid: true,
-  })
-    .then((model) => {
-      safe.registerModel(model);
-      interaction.registerHitbox(
-        world.colliderByObject.get(model),
-        "Inspect safe",
-        () => safe.open(),
-      );
-    })
-    .catch(console.error);
+  }, (root) => {
+    // Keep the reference pose identical in authoring and during gameplay.
+    poseClosedSafe(root);
+    registerHitbox(root, "Inspect safe", () => safe.open());
+    level.safeModel = root;
+  });
 
   // Cracked wall mirror near clock
-  loadModel(world, {
-    url: "assets/models/mirror/mirror.glb",
+  model("mirror", {
     x: -1.2,
     y: 1.15,
     z: -2.9,
     rotation: 0,
     targetHeight: 0.95,
     solid: false,
-  })
-    .then((model) => {
-      power.addFixture(model, "equipment");
+  }, (root) => {
+      power.addFixture(root, "equipment");
       const readNote = () =>
         inspection.open(DOCUMENTS.safeInstruction, "safeInstructionRead");
       const slip = world.box(
         0.145,
         0.102,
         0.008,
-        -0.86,
-        1.29,
-        -2.81,
+        ...mapPoint(-0.86, 1.29, -2.81),
         "#aaa08a",
       );
       slip.rotation.z = -0.13;
-      slip.updateMatrixWorld(true);
-      interaction.register(slip, "Read tucked note", readNote);
-      interaction.register(model, "Examine mirror", readNote);
-    })
-    .catch(console.error);
+      root.attach(slip);
+      register(slip, "Read tucked note", readNote);
+      register(root, "Examine mirror", readNote);
+  });
 
   // Surveillance camera
   // Ceiling-mounted surveillance camera
-  loadModel(world, {
-    url: "assets/models/cctv/cctv.glb",
+  model("camera", {
     x: 5.3,
     y: 2.8,
     z: -2.5,
     rotation: 0.5,
     targetHeight: 0.35,
     solid: false,
-  }).then(reserveApparitionSpace).catch(console.error);
+  }, reserveApparitionSpace);
 
   // Investigation tape recorder
-  loadModel(world, {
-    url: "assets/models/tape-recorder/tape-recorder.glb",
+  model("recorder", {
     x: 2.2,
     y: 0.6,
     z: 1.15,
     rotation: Math.PI / 6,
     targetWidth: 0.28,
     solid: false,
-  })
-    .then((model) => {
-      power.addFixture(model, "equipment");
-      interaction.register(model, "Examine cassette recorder", () =>
-        cassette.open(),
-      );
-    })
-    .catch(console.error);
+  }, (root) => {
+    power.addFixture(root, "equipment");
+    register(root, "Examine cassette recorder", () => cassette.open());
+  });
 
   // Temporary dark exterior
   const exterior = world.box(
@@ -847,14 +783,15 @@ export function buildOffice(
     false,
   );
 
-  exterior.material.dispose();
+  world.release(exterior.material);
 
-  exterior.material = new THREE.MeshBasicMaterial({
+  exterior.material = world.own(new THREE.MeshBasicMaterial({
     color: 0x080d14,
-  });
+  }));
 
   exterior.castShadow = false;
   exterior.receiveShadow = false;
+  level.add("office.exterior", exterior, { kind: "surface" });
 
   // ==========================================
   // DESK LIGHTING
@@ -870,9 +807,9 @@ export function buildOffice(
   );
   power.addLight(deskLight, "desk");
 
-  deskLight.position.set(-4.1, deskSurfaceY + 0.36, -2.2);
+  deskLight.position.set(...mapPoint(-4.1, deskSurfaceY + 0.36, -2.2));
 
-  deskLight.target.position.set(-3.5, deskSurfaceY, -1.95);
+  deskLight.target.position.set(...mapPoint(-3.5, deskSurfaceY, -1.95));
 
   deskLight.castShadow = true;
   deskLight.shadow.mapSize.set(2048, 2048);
@@ -889,9 +826,15 @@ export function buildOffice(
   const bounceLight = new THREE.PointLight(0xffc49a, 0.15, 1.5, 2);
   power.addLight(bounceLight, "desk");
 
-  bounceLight.position.set(-3.6, deskSurfaceY + 0.08, -2);
+  bounceLight.position.set(...mapPoint(-3.6, deskSurfaceY + 0.08, -2));
 
   world.scene.add(bounceLight);
+  level.track(deskLamp.then((root) => {
+    root.attach(deskLight);
+    root.attach(bounceLight);
+    level.add("office.desk-beam", deskLight, { kind: "light" });
+    level.add("office.desk-bounce", bounceLight, { kind: "light" });
+  }));
 
   // ==========================================
   // DEVELOPMENT LIGHTING
@@ -904,11 +847,12 @@ export function buildOffice(
 
   power.addLight(ambient, "fill");
   world.scene.add(ambient);
+  level.add("office.ambient", ambient, { kind: "light" });
 
   // Keep the original point lights and their resting positions, but let
   // each one follow its own suspended fixture.
   const tubeHeight = height - 0.35;
-  for (const x of [0, -4, 4]) {
+  for (const [suffix, x] of [["center", 0], ["left", -width / 3], ["right", width / 3]]) {
     const main = x === 0;
     const source = new THREE.PointLight(
       main ? 0xfff5e8 : 0xffffff,
@@ -920,16 +864,24 @@ export function buildOffice(
     source.castShadow = false;
     power.addLight(source, "ceiling");
     world.scene.add(source);
-    loadModel(world, {
-      url: "assets/models/ceiling-light/ceiling-light.glb",
+    model(`fixture-${suffix}`, {
       x,
       y: tubeHeight,
       z: 0,
       targetWidth: 1.2,
       solid: false,
-    }).then((model) => {
-      apparitionObstacles.push(power.addHangingFixture(model, source));
-    }).catch(console.error);
+      exact: true,
+    }, null, (loaded) => {
+      const root = new THREE.Group();
+      root.position.copy(loaded.position);
+      world.scene.add(root);
+      root.attach(loaded);
+      const suspension = power.addHangingFixture(loaded, source, (bounds) => level.horrorBounds(loaded, bounds));
+      apparitionObstacles.push(suspension.bounds);
+      level.watchVisibility(root, (visible) => suspension.sync(visible));
+      level.add(`office.light-${suffix}`, source, { kind: "light" });
+      return root;
+    });
   }
 
   return {
@@ -938,6 +890,10 @@ export function buildOffice(
     ceilingMaterial,
     props,
     power,
+    dimensions,
+    doorway,
+    mapPoint,
+    legacyPropOrigins,
     apparitionObstacles,
   };
 }

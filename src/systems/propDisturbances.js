@@ -1,16 +1,34 @@
 import * as THREE from "three";
 import { HORROR } from "../data/horrorConfig.js";
+import { MOVING_DRAWER_PARTS } from "./storageDrawer.js";
 
 function transform(model) {
   return { position: model.position.toArray(), quaternion: model.quaternion.toArray() };
 }
 
+function validPose(pose) {
+  return Array.isArray(pose?.position) && pose.position.length === 3 && pose.position.every(Number.isFinite) &&
+    Array.isArray(pose.quaternion) && pose.quaternion.length === 4 && pose.quaternion.every(Number.isFinite);
+}
+
+function rebase(pose, reference, origin) {
+  const from = new THREE.Quaternion().fromArray(reference.quaternion).invert();
+  const to = new THREE.Quaternion().fromArray(origin.quaternion);
+  const offset = new THREE.Vector3().fromArray(pose.position).sub(new THREE.Vector3().fromArray(reference.position));
+  offset.applyQuaternion(from).applyQuaternion(to);
+  return {
+    position: offset.add(new THREE.Vector3().fromArray(origin.position)).toArray(),
+    quaternion: to.multiply(from).multiply(new THREE.Quaternion().fromArray(pose.quaternion)).normalize().toArray(),
+  };
+}
+
 export class PropDisturbances {
-  constructor(world, player, audio, props) {
+  constructor(world, player, audio, props, legacyOrigins = {}) {
     this.world = world;
     this.player = player;
     this.audio = audio;
     this.props = props;
+    this.legacyOrigins = legacyOrigins;
     this.bounds = new THREE.Box3();
     this.offset = new THREE.Vector3();
     this.direction = new THREE.Vector3();
@@ -25,21 +43,23 @@ export class PropDisturbances {
       // centre, while keeping the resting placement and scale unchanged.
       const bounds = this.bounds.setFromObject(cup);
       const halfHeight = (bounds.max.y - bounds.min.y) / 2;
-      cup.children[0].position.y -= halfHeight;
-      cup.position.y += halfHeight;
+      cup.children[0].position.y -= halfHeight / cup.scale.y;
+      cup.position.add(this.offset.set(0, halfHeight, 0).applyQuaternion(cup.quaternion));
       this.origin.cup = transform(cup);
     }
     if (chair) this.origin.chair = transform(chair);
-    this.drawerParts = ["drawerfront2", "drawer2", "labelframe2", "labelcover2"]
+    this.drawerParts = MOVING_DRAWER_PARTS
       .map((name) => cabinet?.getObjectByName(name)).filter(Boolean);
     this.restore(saved);
   }
 
   restore(saved) {
-    for (const name of Object.keys(this.origin)) {
-      this.apply(name, saved[name] ?? this.origin[name]);
+    for (const [name, origin] of Object.entries(this.origin)) {
+      const pose = saved[name];
+      const reference = validPose(pose?.origin) ? pose.origin : this.legacyOrigins[name];
+      this.apply(name, validPose(pose) ? reference ? rebase(pose, reference, origin) : pose : origin);
     }
-    this.fallen = Boolean(saved.cup);
+    this.fallen = validPose(saved.cup);
   }
 
   apply(name, snapshot) {
@@ -47,7 +67,7 @@ export class PropDisturbances {
     model.position.fromArray(snapshot.position);
     model.quaternion.fromArray(snapshot.quaternion);
     model.updateMatrixWorld(true);
-    this.world.colliderByObject.get(model)?.setFromObject(model);
+    this.world.updateCollider(model);
     this.world.shadowsDirty = true;
   }
 
@@ -110,7 +130,7 @@ export class PropDisturbances {
         settled += delta;
         if (settled < 0.72) return false;
         this.fallen = true;
-        persist("cup", transform(cup));
+        persist("cup", { ...transform(cup), origin: this.origin.cup });
         return true;
       },
       cleanup: () => {
@@ -152,7 +172,7 @@ export class PropDisturbances {
         return elapsed >= duration;
       },
       cleanup: (completed) => {
-        if (completed) persist("chair", transform(chair));
+        if (completed) persist("chair", { ...transform(chair), origin: this.origin.chair });
         else {
           chair.position.copy(start);
           collider.copy(base);

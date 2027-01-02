@@ -14,7 +14,7 @@ export class OfficePanel {
     this.closeButton = this.overlay.querySelector(".terminal-close");
     this.content = this.overlay.querySelector(".terminal-content");
     this.closeButton.onclick = () => this.close();
-    document.body.appendChild(this.overlay);
+    state.ui.appendChild(this.overlay);
   }
 
   get active() {

@@ -15,6 +15,7 @@ export class Player {
 
     this.radius = 0.25;
     this.height = 1.7;
+    this.collisionEnabled = true;
 
     this.keys = {};
 
@@ -80,7 +81,7 @@ export class Player {
     nextPosition.copy(this.camera.position);
     nextPosition.x += this.velocity.x * delta;
 
-    if (!this.collides(nextPosition)) {
+    if (!this.collisionEnabled || !this.collides(nextPosition)) {
       this.camera.position.x = nextPosition.x;
     } else {
       this.velocity.x = 0;
@@ -90,7 +91,7 @@ export class Player {
     nextPosition.copy(this.camera.position);
     nextPosition.z += this.velocity.z * delta;
 
-    if (!this.collides(nextPosition)) {
+    if (!this.collisionEnabled || !this.collides(nextPosition)) {
       this.camera.position.z = nextPosition.z;
     } else {
       this.velocity.z = 0;

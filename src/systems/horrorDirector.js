@@ -9,7 +9,7 @@ import { OfficeHunt } from "./officeHunt.js";
 import { FatalEncounter } from "./fatalEncounter.js";
 
 const randomTime = ([earliest, latest]) => earliest + Math.random() * (latest - earliest);
-const EXTRA_TESTS = new Set([
+export const EXTRA_TESTS = new Set([
   "chairDrag", "drawerRattle", "wallScratch", "telephone", "handleRattle", "ghostWalking",
   "ghostRunning", "ghostDragging", "flashlightMalfunction", "insideKnock", "whisper", "insideBreath", "peripheral",
 ]);
@@ -25,8 +25,8 @@ export class HorrorDirector {
     this.interaction = interaction;
     this.timeline = saveManager.get("horror");
     this.completed = new Set(saveManager.get("completedEncounters"));
-    this.ghost = new Ghost(world, player.camera, flashlight, office.apparitionObstacles);
-    this.props = new PropDisturbances(world, player, audio, office.props);
+    this.ghost = new Ghost(world, player.camera, flashlight, office.apparitionObstacles, office.dimensions);
+    this.props = new PropDisturbances(world, player, audio, office.props, office.legacyPropOrigins);
     this.events = new HorrorEvents(world, player, audio, flashlight, office, this.ghost, this.props);
     this.hunt = new OfficeHunt(player, this.ghost, this.events, audio, () => this.commit());
     this.fatal = new FatalEncounter(player, state, office.power, audio, this.ghost, () => saveManager.reset());
@@ -135,7 +135,7 @@ export class HorrorDirector {
     }
 
     const eligible = this.hunting ? this.state.running : this.state.active;
-    this.setSuspended(!eligible || !isInsideOffice(this.player.camera.position));
+    this.setSuspended(!eligible || !isInsideOffice(this.player.camera.position, this.office.dimensions));
     if (this.suspended) return;
     this.timeline.activeTime += delta;
     if (this.showFlashlightHint()) this.commit();
@@ -194,7 +194,7 @@ export class HorrorDirector {
 
   beginFatal() {
     const progress = this.timeline.hunt;
-    if (!this.state.running || this.exited || progress.dead) return;
+    if (!this.state.running || this.exited || progress.dead || this.state.invulnerable) return;
     this.hunt.stop();
     this.audio.stopGroup("horror");
     this.ghost.hide();
@@ -338,7 +338,7 @@ export class HorrorDirector {
 
   testHunt({ persist = false } = {}) {
     if (!this.state.ready || this.state.intro || this.exited || this.saveManager.get("horror").hunt?.dead ||
-        !isInsideOffice(this.player.camera.position) || !this.setPreview(!persist)) return false;
+        !isInsideOffice(this.player.camera.position, this.office.dimensions) || !this.setPreview(!persist)) return false;
     if (this.timeline.hunt?.dead) {
       this.fatal.resetPreview();
       this.timeline.hunt = null;

@@ -9,9 +9,12 @@ const maxTilt = THREE.MathUtils.degToRad(SWING.limit);
 const restThreshold = THREE.MathUtils.degToRad(0.025);
 
 export class HangingLightMotion {
-  constructor(model, source, ceilingHeight) {
+  constructor(model, source, ceilingHeight, measure = (bounds) => bounds.setFromObject(model)) {
+    this.model = model;
+    this.visible = true;
     this.source = source;
-    this.bounds = new THREE.Box3().setFromObject(model);
+    this.measure = measure;
+    this.bounds = measure(new THREE.Box3());
     const mount = this.bounds.getCenter(new THREE.Vector3());
     mount.y = ceilingHeight;
     // Keep the flight volume just under the tube cage, even as it tilts.
@@ -40,6 +43,24 @@ export class HangingLightMotion {
     this.rotationMatrix = new THREE.Matrix4();
     this.impulses = [];
     this.time = 0;
+  }
+
+  sync(visible) {
+    this.visible = visible;
+    if (!visible) {
+      this.bounds.makeEmpty();
+      return;
+    }
+    const size = this.measure(this.bounds).getSize(new THREE.Vector3());
+    this.bounds.expandByScalar(maxTilt * Math.hypot(size.x / 2, size.y, size.z / 2));
+    this.pivot.localToWorld(this.center.copy(this.centerOffset));
+  }
+
+  castsShadow() {
+    if (!this.visible) return false;
+    let casts = this.source.castShadow;
+    this.model.traverseVisible((object) => { casts ||= object.castShadow; });
+    return casts;
   }
 
   pinSuspension(material, mesh) {

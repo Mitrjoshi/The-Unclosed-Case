@@ -6,7 +6,7 @@ export class InspectionSystem {
     this.overlay = document.createElement("div");
     this.overlay.className = "inspection-overlay";
 
-    document.body.appendChild(this.overlay);
+    state.ui.appendChild(this.overlay);
   }
 
   open(documentData, fact) {

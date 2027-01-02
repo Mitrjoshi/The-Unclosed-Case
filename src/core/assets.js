@@ -16,6 +16,8 @@ export async function loadModel(
     targetHeight = null,
     targetWidth = null,
     targetDepth = null,
+    targetSize = null,
+    proportions,
   },
 ) {
   const gltf = await assets.loadModel(url);
@@ -38,6 +40,8 @@ export async function loadModel(
     model.scale.multiplyScalar(targetWidth / size.x);
   } else if (targetDepth !== null && size.z > 0) {
     model.scale.multiplyScalar(targetDepth / size.z);
+  } else if (targetSize !== null && size.lengthSq() > 0) {
+    model.scale.multiplyScalar(targetSize / Math.max(size.x, size.y, size.z));
   }
 
   // Enable shadows
@@ -63,7 +67,15 @@ export async function loadModel(
   const group = new THREE.Group();
   group.animations = gltf.animations;
 
-  group.add(model);
+  if (proportions?.some((value) => value !== 1)) {
+    const proportionsRoot = new THREE.Group();
+    proportionsRoot.scale.fromArray(proportions);
+    proportionsRoot.add(model);
+    group.add(proportionsRoot);
+  } else group.add(model);
+  model.traverse((object) => {
+    if (object.isSkinnedMesh) world.own(object.skeleton);
+  });
   group.position.set(x, y, z);
   group.rotation.y = rotation;
 
@@ -76,4 +88,11 @@ export async function loadModel(
   }
 
   return group;
+}
+
+export function disposeModelInstance(world, model) {
+  model.removeFromParent();
+  model.traverse((object) => {
+    if (object.isSkinnedMesh) world.release(object.skeleton);
+  });
 }

@@ -8,6 +8,29 @@ const CONTENTS = [
   ["officeKeyCollected", "officeKey", "Office key"],
 ];
 
+export const SAFE_HINGE = "Door_Hinge_01";
+export function safeDoorClip(model) {
+  if (!model.getObjectByName(SAFE_HINGE)) return null;
+  return model.animations.find((clip) => clip.tracks.some((track) => track.name.startsWith(`${SAFE_HINGE}.`)));
+}
+
+function safeAction(model) {
+  const clip = safeDoorClip(model);
+  if (!clip) return {};
+  const mixer = new THREE.AnimationMixer(model);
+  const action = mixer.clipAction(clip);
+  action.setLoop(THREE.LoopOnce, 1);
+  action.clampWhenFinished = true;
+  return { mixer, action };
+}
+
+export function poseClosedSafe(model) {
+  const { mixer, action } = safeAction(model);
+  if (!action) return;
+  action.play();
+  mixer.update(0);
+}
+
 export class SafeSystem extends OfficePanel {
   constructor(state, objectives, world, collectKey) {
     super(state, "OFFICE SAFE / CONTENTS", "safe-overlay");
@@ -21,15 +44,11 @@ export class SafeSystem extends OfficePanel {
   registerModel(model) {
     // The door is skinned, rather than an independent mesh. Its bind pose
     // is open; the supplied clip begins closed and ends fully open.
-    const clip = model.animations.find((animation) =>
-      animation.tracks.some((track) => track.name.startsWith("Door_Hinge_01.")),
-    );
-    if (!clip || !model.getObjectByName("Door_Hinge_01")) return;
-    this.mixer = new THREE.AnimationMixer(model);
-    this.action = this.mixer.clipAction(clip);
-    this.action.setLoop(THREE.LoopOnce, 1);
-    this.action.clampWhenFinished = true;
-    this.pose(this.objectives.has("safeUnlocked") ? clip.duration : 0);
+    const { mixer, action } = safeAction(model);
+    if (!action) return;
+    this.mixer = mixer;
+    this.action = action;
+    this.pose(this.objectives.has("safeUnlocked") ? action.getClip().duration : 0);
   }
 
   pose(time, animate = false) {

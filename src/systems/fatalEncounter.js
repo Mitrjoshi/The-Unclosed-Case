@@ -5,7 +5,7 @@ const WIDTH = 480;
 const HEIGHT = 300;
 
 class LiquidOverlay {
-  constructor() {
+  constructor(ui) {
     this.canvas = document.createElement("canvas");
     this.canvas.className = "fatal-liquid";
     this.canvas.setAttribute("aria-hidden", "true");
@@ -33,7 +33,7 @@ class LiquidOverlay {
       this.red.addColorStop(0.48, "#4d0b14");
       this.red.addColorStop(1, "#270409");
     }
-    document.body.appendChild(this.canvas);
+    ui.appendChild(this.canvas);
   }
 
   draw(age) {
@@ -126,7 +126,7 @@ export class FatalEncounter {
     this.shakeScale = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.28 : 1;
     this.power.setFatalOverride(true);
     this.ghost.showFatal(this.rig);
-    this.liquid = new LiquidOverlay();
+    this.liquid = new LiquidOverlay(this.state.ui ?? document.body);
     this.liquid.draw(0);
     const { audioOffset, audioTail, duration } = HUNT.fatal;
     const clip = Math.min(this.audio.duration("loudGrowl") - audioOffset, duration - audioTail);
@@ -196,7 +196,7 @@ export class FatalEncounter {
       </div>`;
     this.button = this.screen.querySelector("button");
     this.button.onclick = this.restart;
-    document.body.appendChild(this.screen);
+    (this.state.ui ?? document.body).appendChild(this.screen);
     this.button.focus({ preventScroll: true });
   }
 

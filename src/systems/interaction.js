@@ -11,6 +11,7 @@ export class InteractionSystem {
     this.center = new THREE.Vector2(0, 0);
     this.objects = new Map();
     this.targets = [];
+    this.hitboxes = new Map();
     this.hits = [];
     this.active = null;
 
@@ -22,7 +23,7 @@ export class InteractionSystem {
 
     this.notification.className = "interaction-notification";
 
-    document.body.appendChild(this.notification);
+    state.ui.appendChild(this.notification);
 
     this.notificationTimer = null;
 
@@ -41,7 +42,7 @@ export class InteractionSystem {
       zIndex: "100",
     });
 
-    document.body.appendChild(this.prompt);
+    state.ui.appendChild(this.prompt);
 
   }
 
@@ -50,14 +51,26 @@ export class InteractionSystem {
     this.targets.push(object);
   }
 
-  registerHitbox(bounds, label, onInteract) {
+  registerHitbox(bounds, label, onInteract, owner) {
     // A fixed target still works for a container whose open door and empty
     // interior leave gaps in the visible meshes. It isn't added to the scene.
-    const size = bounds.getSize(new THREE.Vector3());
-    const target = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), new THREE.MeshBasicMaterial());
+    const target = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    this.hitboxes.set(target, { bounds, owner });
+    this.updateHitbox(target, bounds);
+    this.register(target, label, onInteract);
+  }
+
+  updateHitbox(target, bounds) {
+    bounds.getSize(target.scale);
     bounds.getCenter(target.position);
     target.updateMatrixWorld(true);
-    this.register(target, label, onInteract);
+  }
+
+  visible(target) {
+    for (let object = this.hitboxes.get(target)?.owner ?? target; object; object = object.parent) {
+      if (!object.visible) return false;
+    }
+    return true;
   }
 
   interact() {
@@ -71,31 +84,23 @@ export class InteractionSystem {
 
     if (!this.state.active) return;
 
+    for (const [target, { bounds }] of this.hitboxes) this.updateHitbox(target, bounds);
     this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(this.center, this.camera);
 
     this.hits.length = 0;
     const hits = this.raycaster.intersectObjects(this.targets, true, this.hits);
 
-    if (!hits.length) return;
-
-    let target = hits[0].object;
-
-    while (target) {
-      const match = this.objects.get(target);
-
-      if (match) {
+    for (const hit of hits) {
+      if (!this.visible(hit.object)) continue;
+      for (let target = hit.object; target; target = target.parent) {
+        const match = this.objects.get(target);
+        if (!match || !this.visible(target)) continue;
         this.active = match;
-        break;
+        this.prompt.textContent = `[ E ] ${match.label}`;
+        this.prompt.style.display = "block";
+        return;
       }
-
-      target = target.parent;
-    }
-
-    if (this.active) {
-      this.prompt.textContent = `[ E ] ${this.active.label}`;
-
-      this.prompt.style.display = "block";
     }
   }
 
@@ -117,5 +122,13 @@ export class InteractionSystem {
     clearTimeout(this.notificationTimer);
     this.notification.classList.remove("visible");
     this.notification.hidden = true;
+  }
+
+  dispose() {
+    clearTimeout(this.notificationTimer);
+    for (const target of this.hitboxes.keys()) {
+      target.geometry.dispose();
+      target.material.dispose();
+    }
   }
 }

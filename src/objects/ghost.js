@@ -14,14 +14,16 @@ const FACE = [0.018, 0.695, 0.340];
 const FATAL_HEIGHT = 1.85;
 
 export class Ghost {
-  constructor(world, camera, flashlight, fixtures = []) {
+  constructor(world, camera, flashlight, fixtures = [], office = OFFICE) {
     this.world = world;
     this.camera = camera;
     this.flashlight = flashlight;
     this.fixtures = fixtures;
-    this.height = OFFICE.height * HORROR.apparition.roomHeightFraction;
+    this.office = office;
+    this.height = office.height * HORROR.apparition.roomHeightFraction;
     this.anchors = APPARITION_ANCHORS.map(({ x, z, ...anchor }) => ({
-      ...anchor, position: new THREE.Vector3(x, FLOOR, z), targets: INITIAL_TARGETS,
+      ...anchor, position: new THREE.Vector3(x * office.width / OFFICE.width, FLOOR, z * office.depth / OFFICE.depth),
+      targets: INITIAL_TARGETS,
     }));
     this.frustum = new THREE.Frustum();
     this.projection = new THREE.Matrix4();
@@ -110,10 +112,11 @@ export class Ghost {
 
   clearPlacement(anchor, player, advance = 0) {
     const bounds = this.placementBounds(anchor, advance);
+    const { width, depth, height } = this.office;
     // Reserve clearance along the walls for the baseboards and trim.
-    return bounds.min.x > -OFFICE.width / 2 + 0.19 && bounds.max.x < OFFICE.width / 2 - 0.19 &&
-      bounds.min.z > -OFFICE.depth / 2 + 0.19 && bounds.max.z < OFFICE.depth / 2 - 0.19 &&
-      bounds.min.y >= 0 && bounds.max.y < OFFICE.height && !bounds.intersectsBox(player.getBounds()) &&
+    return bounds.min.x > -width / 2 + 0.19 && bounds.max.x < width / 2 - 0.19 &&
+      bounds.min.z > -depth / 2 + 0.19 && bounds.max.z < depth / 2 - 0.19 &&
+      bounds.min.y >= 0 && bounds.max.y < height && !bounds.intersectsBox(player.getBounds()) &&
       !this.world.colliders.some((box) => box.intersectsBox(bounds)) &&
       !this.fixtures.some((box) => box.intersectsBox(bounds));
   }
@@ -277,7 +280,7 @@ export class Ghost {
     return {
       originalDimensions: this.originalSize?.toArray(),
       scaledDimensions: this.scaledSize?.toArray(),
-      ceilingHeight: OFFICE.height,
+      ceilingHeight: this.office.height,
       materialMode: visuals?.detailed ? "original" : "silhouette",
       smoke: visuals?.smokePool.particles.length ?? 0,
       embers: visuals?.emberPool.particles.length ?? 0,

@@ -15,6 +15,7 @@ export class ChapterTransition {
     this.objectives = objectives;
     this.player = player;
     this.office = office;
+    this.doorway = office.doorway ?? OFFICE.doorway;
     this.horror = horror;
     this.audio = audio;
     this.notify = notify;
@@ -25,7 +26,7 @@ export class ChapterTransition {
     this.caption = document.createElement("div");
     this.caption.className = "chapter-caption";
     this.caption.setAttribute("role", "status");
-    document.body.appendChild(this.caption);
+    (state.ui ?? document.body).appendChild(this.caption);
   }
 
   get door() {
@@ -40,7 +41,7 @@ export class ChapterTransition {
       // A completed legacy save could be on the office side of what used
       // to be a reversible door. Keep it complete and spawn clear of the seal.
       if (!this.door.clearToClose(this.player.getBounds())) {
-        this.player.camera.position.set(OFFICE.doorway.x, this.player.height, OFFICE.doorway.z + 1.05);
+        this.player.camera.position.set(this.doorway.x, this.player.height, this.doorway.z + 1.05);
       }
     } else if (phase === SLAMMING_SHUT) {
       this.door.setFraction(1 - (Math.min(elapsed / DOOR_TIMING.slam, 1) ** 2));
@@ -116,7 +117,7 @@ export class ChapterTransition {
       }
     } else if (phase === AUTO_OPENING || phase === OPEN) {
       if (phase === AUTO_OPENING && this.advanceOpening(delta)) this.transition(OPEN);
-      if (previousPosition && crossedOfficeDoorway(previousPosition, this.player.camera.position)) {
+      if (previousPosition && crossedOfficeDoorway(previousPosition, this.player.camera.position, this.doorway)) {
         this.transition(EXIT_COMMITTED, {}, "corridorEntered", { player: playerSnapshot(this.player.camera) });
         this.horror.exit();
       }

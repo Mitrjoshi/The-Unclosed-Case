@@ -3,6 +3,7 @@ export const OFFICE = {
   depth: 6,
   height: 3.2,
   doorway: { x: -1.5, z: 3, width: 1.1, height: 2.2 },
+  window: { width: 1.6, height: 2.4, bottom: 0.5, backOffset: 1.2 },
 };
 
 export const DoorPhase = Object.freeze({
@@ -27,8 +28,8 @@ export function createDoorProgress(phase = DoorPhase.LOCKED_NO_KEY) {
   return { phase, elapsed: 0, releaseDelay: 0, opening: 0 };
 }
 
-export function isInsideOffice({ x, z }) {
-  return Math.abs(x) <= OFFICE.width / 2 && Math.abs(z) <= OFFICE.depth / 2;
+export function isInsideOffice({ x, z }, office = OFFICE) {
+  return Math.abs(x) <= office.width / 2 && Math.abs(z) <= office.depth / 2;
 }
 
 export function crossedOfficeDoorway(from, to, doorway = OFFICE.doorway) {

@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { OfficePanel } from "./officePanel.js";
 
+export const DRAWER_MESHES = { front: "drawerfront2", body: "unit", drawer: "drawer2" };
+export const MOVING_DRAWER_PARTS = [DRAWER_MESHES.front, DRAWER_MESHES.drawer, "labelframe2", "labelcover2"];
+
 export class StorageDrawer extends OfficePanel {
   constructor(state, objectives, world) {
     super(state, "FILING CABINET / DRAWER 2", "storage-overlay");
@@ -11,9 +14,9 @@ export class StorageDrawer extends OfficePanel {
   }
 
   registerModel(cabinet) {
-    const front = cabinet.getObjectByName("drawerfront2");
-    const body = cabinet.getObjectByName("unit");
-    const drawer = cabinet.getObjectByName("drawer2");
+    const front = cabinet.getObjectByName(DRAWER_MESHES.front);
+    const body = cabinet.getObjectByName(DRAWER_MESHES.body);
+    const drawer = cabinet.getObjectByName(DRAWER_MESHES.drawer);
     if (!front || !body || !drawer) return;
     const frontCenter = new THREE.Box3().setFromObject(front).getCenter(new THREE.Vector3());
     const bodyCenter = new THREE.Box3().setFromObject(body).getCenter(new THREE.Vector3());
@@ -21,7 +24,7 @@ export class StorageDrawer extends OfficePanel {
     direction.y = 0;
     direction.normalize().multiplyScalar(0.16);
 
-    const parts = [front, drawer, cabinet.getObjectByName("labelframe2"), cabinet.getObjectByName("labelcover2")];
+    const parts = MOVING_DRAWER_PARTS.map((name) => cabinet.getObjectByName(name));
     this.parts = parts.filter(Boolean).map((part) => {
       const origin = part.position.clone();
       const end = part.getWorldPosition(new THREE.Vector3()).add(direction);

@@ -3,7 +3,7 @@ import { AmbientInsects } from "./ambientInsects.js";
 import { HangingLightMotion } from "./hangingLightMotion.js";
 
 export class OfficePower {
-  constructor(world, audio) {
+  constructor(world, audio, height = OFFICE.height) {
     this.world = world;
     this.audio = audio;
     this.ceilingOn = true;
@@ -15,7 +15,10 @@ export class OfficePower {
     this.lights = [];
     this.emitters = [];
     this.hangingLights = [];
-    this.insects = new AmbientInsects(world.scene, OFFICE.height);
+    this.height = height;
+    this.insects = new AmbientInsects(world.scene, height);
+    world.own?.(this.insects.points.geometry);
+    world.own?.(this.insects.points.material);
     this.originalBackground = world.scene.background?.clone();
   }
 
@@ -28,6 +31,32 @@ export class OfficePower {
     }
   }
 
+  removeLight(light) {
+    this.lights = this.lights.filter((entry) => entry.light !== light);
+  }
+
+  configureLight(light, intensity, visible, circuit) {
+    const entry = this.lights.find((item) => item.light === light);
+    if (!entry) return;
+    entry.original = intensity;
+    entry.visible = visible;
+    if (circuit) entry.circuit = circuit;
+    light.visible = visible && (!this.finalBlackout || (this.fatalOverride && entry.circuit !== "corridor"));
+    light.intensity = intensity * this.factor(entry.circuit);
+  }
+
+  addEmitter(material, circuit, original = material.emissiveIntensity) {
+    const emitter = { material, circuit, original };
+    this.emitters.push(emitter);
+    material.emissiveIntensity = original * this.factor(circuit);
+    return emitter;
+  }
+
+  removeEmitter(emitter) {
+    const index = this.emitters.indexOf(emitter);
+    if (index !== -1) this.emitters.splice(index, 1);
+  }
+
   addFixture(model, circuit, prepareMaterial) {
     // Cached model instances share materials. Alter only the office copies,
     // even when the corridor uses the same fluorescent fixture GLB.
@@ -37,10 +66,8 @@ export class OfficePower {
         const emits = material.emissive && (material.emissiveMap || material.emissive.getHex() !== 0);
         if (!emits && !prepareMaterial) return material;
         const local = material.clone();
-        if (emits) {
-          this.emitters.push({ material: local, circuit, original: local.emissiveIntensity });
-          local.emissiveIntensity *= this.factor(circuit);
-        }
+        this.world.own?.(local);
+        if (emits) this.addEmitter(local, circuit);
         prepareMaterial?.(local, object);
         return local;
       };
@@ -48,12 +75,12 @@ export class OfficePower {
     });
   }
 
-  addHangingFixture(model, source) {
-    const suspension = new HangingLightMotion(model, source, OFFICE.height);
+  addHangingFixture(model, source, measure) {
+    const suspension = new HangingLightMotion(model, source, this.height, measure);
     this.addFixture(model, "ceiling", (material, mesh) => suspension.pinSuspension(material, mesh));
     this.hangingLights.push(suspension);
-    this.insects.addFixture(suspension.center);
-    return suspension.bounds;
+    this.insects.addFixture(suspension.center, suspension);
+    return suspension;
   }
 
   disturbCeiling() {
@@ -66,7 +93,9 @@ export class OfficePower {
   updateEffects(delta) {
     let moving = false;
     for (const suspension of this.hangingLights) {
-      if (suspension.update(delta)) moving = true;
+      if (!suspension.update(delta)) continue;
+      moving = true;
+      if (suspension.castsShadow()) this.world.shadowsDirty = true;
     }
     // Brief flickers startle the flies. Only a true power loss disperses them.
     const lit = this.ceilingOn && this.supply > 0.08 && !this.finalBlackout && !this.fatalOverride;
@@ -137,8 +166,8 @@ export class OfficePower {
   toggleCeiling() {
     this.ceilingOn = !this.ceilingOn;
     this.apply();
-    this.audio.play("switch", true);
-    this.audio.setAudible("hum", this.ceilingOn);
-    this.audio.setAudible("fluorescent", this.ceilingOn);
+    this.audio?.play("switch", true);
+    this.audio?.setAudible("hum", this.ceilingOn);
+    this.audio?.setAudible("fluorescent", this.ceilingOn);
   }
 }

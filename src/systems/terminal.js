@@ -8,7 +8,7 @@ export class TerminalSystem {
     this.password = "04723";
     this.overlay = document.createElement("div");
     this.overlay.className = "terminal-overlay";
-    document.body.appendChild(this.overlay);
+    state.ui.appendChild(this.overlay);
   }
 
   open() {

@@ -40,7 +40,8 @@ export class HorrorEvents {
     this.power = office.power;
     this.ghost = ghost;
     this.props = props;
-    this.paths = OFFICE_AUDIO_PATHS.map((points) => points.map((point) => new THREE.Vector3(...point)));
+    this.doorway = office.doorway ?? OFFICE.doorway;
+    this.paths = OFFICE_AUDIO_PATHS.map((points) => points.map((point) => new THREE.Vector3(...this.mapPoint(point))));
     this.nearby = this.paths.flatMap((path) => [
       path[0].clone().setY(1.38),
       path[0].clone().lerp(path.at(-1), 0.5).setY(1.38),
@@ -49,6 +50,10 @@ export class HorrorEvents {
     this.forward = new THREE.Vector3();
     this.point = new THREE.Vector3();
     this.segment = new THREE.Line3();
+  }
+
+  mapPoint(point) {
+    return this.office.mapPoint?.(...point) ?? point;
   }
 
   eligible(id) {
@@ -92,12 +97,12 @@ export class HorrorEvents {
       case "drawerRattle":
         return this.props.startDrawer();
       case "wallScratch":
-        this.audio.move("scratch", ...OFFICE_AUDIO.scratch.position);
+        this.audio.move("scratch", ...this.mapPoint(OFFICE_AUDIO.scratch.position));
         return this.singleCue("scratch", 3.2, 1.2);
       case "telephone":
         return this.singleCue("phone", 2.1);
       case "insideKnock":
-        this.audio.move("insideKnock", ...OFFICE_AUDIO.insideKnock.position);
+        this.audio.move("insideKnock", ...this.mapPoint(OFFICE_AUDIO.insideKnock.position));
         return this.singleCue("insideKnock");
       case "handleRattle":
         return this.office.props.door?.closed ? this.singleCue("handle") : null;
@@ -142,12 +147,12 @@ export class HorrorEvents {
       case "wallScratch": {
         const walls = [[5.81, 1.35, -0.42], [-5.8, 1.43, 1.34], [1.0, 1.38, -2.78], [-3.25, 1.31, 2.79]];
         const point = walls[Math.floor(Math.random() * walls.length)];
-        this.audio.move("scratch", ...point);
+        this.audio.move("scratch", ...this.mapPoint(point));
         return this.singleCue("scratch", 2.4, 1.2, { volumeScale });
       }
       case "insideKnock":
         if (!this.office.props.door?.closed) return null;
-        this.audio.move("insideKnock", OFFICE.doorway.x, 1.12, OFFICE.doorway.z - 0.16);
+        this.audio.move("insideKnock", this.doorway.x, 1.12, this.doorway.z - 0.16);
         return this.singleCue("insideKnock", 0.94, 0, { volumeScale });
       case "drawerRattle":
         return this.singleCue("drawer", 1.36, 0, { volumeScale });
@@ -307,15 +312,17 @@ export class HorrorEvents {
     const { door } = this.office.props;
     if (!door) return null;
     const { corridor } = HORROR;
-    const { x } = OFFICE.doorway;
+    const { x, z } = this.doorway;
+    const end = z + corridor.end - OFFICE.doorway.z;
+    const start = z + Math.min(corridor.start - OFFICE.doorway.z, (this.office.corridorDepth ?? 8) - 0.3);
     const pace = aggressive ? corridor.slowStepSpeed : corridor.stepSpeed;
-    const travel = (corridor.start - corridor.end) / pace;
+    const travel = (start - end) / pace;
 
     const steps = [
       {
         name: "approach",
         start: () => {
-          this.audio.move("corridorSteps", x, 0.21, corridor.start);
+          this.audio.move("corridorSteps", x, 0.21, start);
           return this.audio.play("corridorSteps", true, {
             offset: aggressive ? 16.5 : 1.2,
             duration: travel,
@@ -323,7 +330,7 @@ export class HorrorEvents {
             fadeOut: 0.28,
           }) || travel;
         },
-        update: (progress) => this.audio.move("corridorSteps", x, 0.21, THREE.MathUtils.lerp(corridor.start, corridor.end, progress)),
+        update: (progress) => this.audio.move("corridorSteps", x, 0.21, THREE.MathUtils.lerp(start, end, progress)),
       },
       { name: "silenceAtDoor", duration: aggressive ? 1.05 : 1.2 },
       {

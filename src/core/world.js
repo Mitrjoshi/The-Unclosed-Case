@@ -8,19 +8,31 @@ export class World {
 
     this.colliders = [];
     this.colliderByObject = new WeakMap();
+    this.colliderSources = new WeakMap();
+    this.helperByObject = new WeakMap();
     this.helpers = [];
     this.debug = false;
     this.ray = new THREE.Ray();
     this.hit = new THREE.Vector3();
+    this.resources = new Set();
+  }
+
+  own(resource) {
+    this.resources.add(resource);
+    return resource;
+  }
+
+  release(resource) {
+    if (this.resources.delete(resource)) resource.dispose();
   }
 
   box(width, height, depth, x, y, z, color, solid = false) {
-    const geometry = new THREE.BoxGeometry(width, height, depth);
+    const geometry = this.own(new THREE.BoxGeometry(width, height, depth));
 
-    const material = new THREE.MeshStandardMaterial({
+    const material = this.own(new THREE.MeshStandardMaterial({
       color,
       roughness: 0.9,
-    });
+    }));
 
     const mesh = new THREE.Mesh(geometry, material);
 
@@ -38,9 +50,14 @@ export class World {
   }
 
   addCollider(mesh) {
+    const existing = this.colliderByObject.get(mesh);
+    if (existing) {
+      this.setCollision(mesh, true);
+      return existing;
+    }
     mesh.updateWorldMatrix(true, true);
 
-    const bounds = new THREE.Box3().setFromObject(mesh);
+    const bounds = this.measureCollider(mesh, new THREE.Box3());
 
     this.colliders.push(bounds);
     this.colliderByObject.set(mesh, bounds);
@@ -53,8 +70,52 @@ export class World {
 
     this.scene.add(helper);
     this.helpers.push(helper);
+    this.helperByObject.set(mesh, helper);
+    this.own(helper);
 
     return bounds;
+  }
+
+  setColliderSource(object, source) {
+    this.colliderSources.set(object, source);
+    this.updateCollider(object);
+  }
+
+  measureCollider(object, bounds) {
+    const source = this.colliderSources.get(object);
+    if (!source) return bounds.setFromObject(object);
+    object.updateWorldMatrix(true, false);
+    return source(object.matrixWorld, bounds);
+  }
+
+  updateCollider(object) {
+    const bounds = this.colliderByObject.get(object);
+    if (bounds) this.measureCollider(object, bounds);
+  }
+
+  setCollision(object, enabled) {
+    const bounds = this.colliderByObject.get(object);
+    if (!bounds) {
+      if (enabled) this.addCollider(object);
+      return;
+    }
+    const index = this.colliders.indexOf(bounds);
+    if (enabled && index === -1) this.colliders.push(bounds);
+    if (!enabled && index !== -1) this.colliders.splice(index, 1);
+    const helper = this.helperByObject.get(object);
+    helper.userData.disabled = !enabled;
+    helper.visible = this.debug && enabled;
+  }
+
+  removeCollider(object) {
+    const helper = this.helperByObject.get(object);
+    if (!helper) return;
+    this.setCollision(object, false);
+    helper.removeFromParent();
+    this.release(helper);
+    this.helpers.splice(this.helpers.indexOf(helper), 1);
+    this.colliderByObject.delete(object);
+    this.helperByObject.delete(object);
   }
 
   isObstructed(from, to, clearance = 0.03) {
@@ -70,11 +131,18 @@ export class World {
     return false;
   }
 
-  toggleDebug() {
-    this.debug = !this.debug;
-
+  toggleDebug(enabled = !this.debug) {
+    this.debug = enabled;
     this.helpers.forEach((helper) => {
-      helper.visible = this.debug;
+      helper.visible = this.debug && !helper.userData.disabled;
     });
+  }
+
+  dispose() {
+    for (const resource of this.resources) resource.dispose();
+    this.resources.clear();
+    this.scene.clear();
+    this.colliders.length = 0;
+    this.helpers.length = 0;
   }
 }

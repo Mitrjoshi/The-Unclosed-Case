@@ -25,7 +25,7 @@ export class PauseMenu {
         <div class="pause-status" role="status"></div>
       </div>
     `;
-    document.body.appendChild(this.overlay);
+    (state.ui ?? document.body).appendChild(this.overlay);
     this.status = this.overlay.querySelector(".pause-status");
     this.resumeButton = this.overlay.querySelector('[data-action="resume"]');
     this.saveButton = this.overlay.querySelector('[data-action="save"]');
@@ -39,9 +39,9 @@ export class PauseMenu {
     });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.pause();
-    });
-    window.addEventListener("blur", () => this.pause());
-    window.addEventListener("pagehide", () => this.pause());
+    }, { signal: state.signal });
+    window.addEventListener("blur", () => this.pause(), { signal: state.signal });
+    window.addEventListener("pagehide", () => this.pause(), { signal: state.signal });
 
     window.addEventListener("keydown", (event) => {
       if (!state.canPause || event.repeat) return;
@@ -52,7 +52,7 @@ export class PauseMenu {
       event.stopImmediatePropagation();
       if (!state.paused) this.pause();
       else if (performance.now() - this.pausedAt > 180) this.resume();
-    }, true);
+    }, { capture: true, signal: state.signal });
   }
 
   pause() {
@@ -111,5 +111,11 @@ export class PauseMenu {
     if (!window.confirm("Restart the investigation from the beginning? All saved progress will be lost.")) return;
     this.player.clearMovement();
     this.restartInvestigation();
+  }
+
+  dispose() {
+    clearTimeout(this.statusTimer);
+    this.overlay.remove();
+    document.body.classList.remove("game-paused");
   }
 }

@@ -1,0 +1,656 @@
+{
+  "version": 1,
+  "rooms": {
+    "maintenance": {
+      "exitWidth": 0
+    }
+  },
+  "objects": {
+    "office.clock": {
+      "position": [
+        0.5652263041758212,
+        2.410933142923766,
+        -2.9
+      ]
+    },
+    "office.mirror": {
+      "position": [
+        0.5886260420224174,
+        1.15,
+        -2.9
+      ]
+    },
+    "office.window": {
+      "replacement": {
+        "fit": "bounds",
+        "rig": "compatible",
+        "keepCollision": true,
+        "keepAnchors": true,
+        "keepLinks": true,
+        "asset": "assets/models/imported/broken_window_06-c0392a35-90fb-4446-9e0d-a0738719e7f9.glb"
+      }
+    },
+    "office.fuse-box": {
+      "removed": true
+    },
+    "office.extinguisher": {
+      "position": [
+        -2.5,
+        1.0671999971377728,
+        2.8
+      ]
+    },
+    "office.camera": {
+      "position": [
+        5.3,
+        2.894829597019755,
+        -2.522623658722722
+      ]
+    },
+    "office.recorder": {
+      "scale": [
+        0.587676361733545,
+        0.3873196838594413,
+        0.4178936483777264
+      ],
+      "position": [
+        2.1019780774516605,
+        0.601822456888719,
+        1.043359070726894
+      ]
+    },
+    "office.chair": {
+      "position": [
+        -3.7,
+        -0.1824794172791422,
+        -0.9
+      ]
+    },
+    "corridor.wall-right": {
+      "materials": {
+        "all": {
+          "metalness": 0
+        }
+      }
+    },
+    "corridor.wall-left": {
+      "materials": {
+        "all": {
+          "metalness": 0
+        }
+      }
+    },
+    "office.wall-back": {
+      "materials": {
+        "all": {
+          "metalness": 0
+        }
+      }
+    },
+    "placed-65e8529b-8db7-49a4-b3fb-f7e551f7607c": {
+      "kind": "model",
+      "room": "office",
+      "category": "Props",
+      "name": "Fire extinguisher copy",
+      "position": [
+        -2.2294163545819226,
+        1.0671999971377728,
+        10.823602323919937
+      ],
+      "rotation": [
+        0,
+        3.141592653589793,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/fire-extinguisher/fire-extinguisher.glb",
+      "template": "office.extinguisher",
+      "collision": false
+    },
+    "maintenance.ceiling": {
+      "materials": {
+        "all": {
+          "preset": "ceiling"
+        }
+      }
+    },
+    "maintenance.wall-back": {
+      "materials": {
+        "all": {
+          "preset": "concrete"
+        }
+      }
+    },
+    "maintenance.wall-right": {
+      "materials": {
+        "all": {
+          "preset": "concrete"
+        }
+      }
+    },
+    "maintenance.wall-left": {
+      "materials": {
+        "all": {
+          "preset": "concrete"
+        }
+      }
+    },
+    "placed-a057bac1-d1bc-4515-ad13-1ae40ac0d91c": {
+      "position": [
+        -5.965454916743554,
+        -0.002700808318846115,
+        13
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Worn metal rack",
+      "category": "Props",
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-ec2206be-4974-440b-b6ce-b059c09609d1": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy",
+      "position": [
+        -5.965455,
+        -0.002700808318846115,
+        14
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-c2af0db5-45e2-48f6-b448-a3c9f0cef646": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy copy",
+      "position": [
+        -5.965455,
+        -0.002700808318846115,
+        15
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-97056ce2-1431-42c5-ae6b-810d57e69409": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy",
+      "position": [
+        -5.965455,
+        -0.002700808318846115,
+        16
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-8dc9cb74-dffa-45ea-bd6d-6284a9ee52be": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy copy",
+      "position": [
+        -4.5,
+        -0.002700808318846115,
+        16
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-05bf996e-57f6-4136-841e-8838901609cd": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy",
+      "position": [
+        -4.5,
+        -0.002700808318846115,
+        13
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-aca39c10-7d0d-4640-b045-9eb76be2fbbf": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy copy",
+      "position": [
+        -4.5,
+        -0.002700808318846115,
+        14
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-d22ecf38-2199-4a1e-914f-6f037fbb1ff9": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Worn metal rack copy copy copy",
+      "position": [
+        -4.5,
+        -0.002700808318846115,
+        15
+      ],
+      "rotation": [
+        3.141592653589793,
+        1.5707963267948966,
+        3.141592653589793
+      ],
+      "scale": [
+        2,
+        2,
+        2
+      ],
+      "visible": true,
+      "asset": "assets/models/imported/worn_metal_rack-4414eeb6-5239-44c6-a6b1-f58db00bd909.glb",
+      "collision": true
+    },
+    "placed-ca0e60cd-ce62-43e5-82de-631da9383ec8": {
+      "position": [
+        -0.6000000000000003,
+        -0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Cabinet",
+      "category": "Props",
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "collision": true,
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156"
+    },
+    "placed-8368e09a-1bda-4efb-a9f0-6d7fba27e747": {
+      "position": [
+        -0.19999999999999996,
+        -0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Cabinet",
+      "category": "Props",
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "collision": true,
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156"
+    },
+    "placed-19263163-e2da-45a0-b158-3c251fa420da": {
+      "position": [
+        0.19999999999999973,
+        -0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Cabinet",
+      "category": "Props",
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "collision": true,
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156"
+    },
+    "placed-60d49e53-9ef1-4a9a-be94-188b94b65c02": {
+      "position": [
+        0.5999999999999999,
+        -0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Cabinet",
+      "category": "Props",
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "collision": true,
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156"
+    },
+    "placed-9c240095-0bc3-49b6-89a0-da6f62f67138": {
+      "position": [
+        -1.0000000000000002,
+        -0.5,
+        -1.9161942432788237e-7
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Cabinet",
+      "category": "Props",
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "collision": true,
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156"
+    },
+    "placed-900f3132-cc7a-4ac6-8187-4141a056a01b": {
+      "position": [
+        0.9999999999999998,
+        -0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "kind": "model",
+      "room": "maintenance",
+      "name": "Cabinet",
+      "category": "Props",
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "collision": true,
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156"
+    },
+    "placed-63c85456-cfc4-44ef-bfd7-3eff795de02a": {
+      "kind": "group",
+      "room": "maintenance",
+      "category": "Groups",
+      "name": "Group",
+      "position": [
+        -1.3697280380923869,
+        0,
+        22.921999997019768
+      ],
+      "rotation": [
+        0,
+        -3.141592653589793,
+        0
+      ]
+    },
+    "placed-db282466-134d-4eab-8edf-18065bb65080": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Cabinet copy",
+      "position": [
+        0.9999999999999998,
+        0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156",
+      "collision": true
+    },
+    "placed-c4bf8ba1-a487-4204-860e-cbb0c15604d6": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Cabinet copy copy",
+      "position": [
+        0.5999999999999999,
+        0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156",
+      "collision": true
+    },
+    "placed-912ccee6-e130-48ee-b998-7fb528229f91": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Cabinet copy copy copy",
+      "position": [
+        0.19999999999999973,
+        0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156",
+      "collision": true
+    },
+    "placed-94ada71b-b11c-4e79-ab4d-b9b4515e5163": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Cabinet copy copy copy copy",
+      "position": [
+        -1.0000000000000002,
+        0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156",
+      "collision": true
+    },
+    "placed-7c416423-96eb-4c7c-a43b-461f2d9d5b09": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Cabinet copy copy copy copy",
+      "position": [
+        -0.19999999999999996,
+        0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156",
+      "collision": true
+    },
+    "placed-b96feb31-3ad7-433e-8976-be38305bdb37": {
+      "kind": "model",
+      "room": "maintenance",
+      "category": "Props",
+      "name": "Cabinet copy copy copy copy copy",
+      "position": [
+        -0.6000000000000003,
+        0.5,
+        1.74199534797026e-8
+      ],
+      "rotation": [
+        -3.141592653589793,
+        -0.22689280275926296,
+        -3.141592653589793
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "visible": true,
+      "asset": "assets/models/cabinet/cabinet.glb",
+      "parent": "placed-d27a5b53-7b57-4146-8917-2210ba70a156",
+      "collision": true
+    },
+    "placed-d27a5b53-7b57-4146-8917-2210ba70a156": {
+      "kind": "group",
+      "room": "maintenance",
+      "category": "Groups",
+      "name": "Group",
+      "position": [
+        -1.6898680164376596,
+        0.5,
+        22.724927979599816
+      ]
+    }
+  }
+}

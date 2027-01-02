@@ -83,7 +83,7 @@ export class Flashlight {
   }
 
   startMalfunction() {
-    if (!this.enabled) return false;
+    if (!this.enabled || this.unlimited) return false;
     this.malfunctioning = true;
 
     this.flickerTimer = 0;
